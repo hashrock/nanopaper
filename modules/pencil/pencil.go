@@ -46,4 +46,8 @@ type Tracker interface {
 	// Watch calls f with each batch of samples the pencil produces, in
 	// order, until the subscription is closed.
 	Watch(f func(samples []Sample)) io.Closer
+	// WatchTaps calls f with how many fingers tapped the screen together:
+	// two or more, put down and lifted soon, without moving. The fingers
+	// still reach MyGo's view as they would.
+	WatchTaps(f func(fingers int)) io.Closer
 }

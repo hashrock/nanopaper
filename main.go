@@ -95,6 +95,10 @@ type app struct {
 	// iPad: the Apple Pencil's samples come from the native module.
 	tracker  pencil.Tracker
 	watching io.Closer
+	tapping  io.Closer
+	// touchView is the view as a finger last touched, which a tap of
+	// fingers puts back.
+	touchView *View
 
 	perf *perfRun // HASHPAPER_PERF: measuring frames
 
@@ -302,6 +306,10 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		a.canvas.Focus()
 		switch {
 		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
+			if ev.Pointer == ui.PointerTouch {
+				v := a.view
+				a.touchView = &v
+			}
 			// Fingers pan (the Apple Pencil draws); so do the middle button
 			// and Space held.
 			a.panning, a.panLast = true, pt
@@ -568,6 +576,24 @@ func (a *app) startPencil() {
 	}
 	a.tracker = t
 	a.watching = t.Watch(a.pencilSamples)
+	a.tapping = t.WatchTaps(a.fingerTap)
+}
+
+// fingerTap is fingers tapping together: two undo, three redo, as in
+// drawing apps. The fingers panned or pinched the view a little on the
+// way: it goes back to where it was as they touched.
+func (a *app) fingerTap(fingers int) {
+	if a.touchView != nil {
+		a.view = *a.touchView
+		a.zoomText.Set(fmt.Sprintf("%.0f%%", a.view.Zoom*100))
+		a.canvas.Repaint()
+	}
+	switch fingers {
+	case 2:
+		a.undo()
+	case 3:
+		a.redo()
+	}
 }
 
 func (a *app) pencilSamples(samples []pencil.Sample) {
