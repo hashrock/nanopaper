@@ -71,14 +71,20 @@ func iconButton(icon *ui.SVG, name string) ui.Element {
 	})
 }
 
-func (a *app) controls() {
+// controls makes the tools' rail at one edge, at the right when
+// toolsRight, and the actions at the other.
+func (a *app) controls(toolsRight bool) {
 	// A light theme, as the paper is, in the ink's color: the slider and
 	// the focus ring take it.
 	ui.Current().SetTheme(ui.LightTheme().WithAccent(ink))
 	sizeOpen := ui.NewSignal(false)
 
 	// The tools, top to bottom; the size; undo and redo.
-	ui.Column().Style(panel, s.Top(14), s.Left(14)).Children(func() {
+	railAt, actionsAt, sizeSide := s.Left(14), s.Right(14), ui.SideRight
+	if toolsRight {
+		railAt, actionsAt, sizeSide = s.Right(14), s.Left(14), ui.SideLeft
+	}
+	ui.Column().Style(panel, s.Top(14), railAt).Children(func() {
 		for _, t := range []struct {
 			tool Tool
 			icon *ui.SVG
@@ -108,14 +114,14 @@ func (a *app) controls() {
 			p.Style(s.Padding(10, 12), s.Radius(10), s.Direction(s.Horizontal), s.Gap(10), s.Align(s.Center))
 			ui.Slider(a.size, 0.5, 24).Label("太さ").Style(s.Width(140))
 			ui.Textf("%.1f", a.size).Style(s.TextColor(inkSoft), s.FontSize(12), s.Width(26))
-		}, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 10})
+		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
 		ui.Box().Style(rule)
 		iconButton(iconUndo, "取り消す (⌘Z)").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
 		iconButton(iconRedo, "やり直す (⇧⌘Z)").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
 	})
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
-	ui.Row().Style(panel, s.Top(14), s.Right(14)).Children(func() {
+	ui.Row().Style(panel, s.Top(14), actionsAt).Children(func() {
 		ui.Button(func() string { return a.zoomText.Get() }).Label("100% に戻す").Tooltip("100% に戻す (⌘0)").
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
@@ -130,6 +136,8 @@ func (a *app) controls() {
 			Disabled(func() bool { return a.exporting.Get() != "" }).
 			OnClick(a.export)
 		iconButton(iconMore, "その他").Menu(func(m *ui.Menu) {
+			m.Item("設定…").Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
+			m.Separator()
 			m.Item("すべて消去").Danger().OnClick(func() {
 				a.clearSelection()
 				a.doc.Clear()

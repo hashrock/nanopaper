@@ -48,6 +48,12 @@ type app struct {
 
 	sel selection
 
+	// toolSide is where the tools are: 0 at the left, 1 at the right.
+	toolSide     *ui.Signal[int]
+	settingsOpen *ui.Signal[bool]
+	// dataDir is where the drawing and the settings are kept, "" for none.
+	dataDir string
+
 	// The stroke being drawn, in world coordinates.
 	cur *Stroke
 	// predicted is the tail of samples the pencil predicts, drawn with the
@@ -101,6 +107,9 @@ func newApp() *app {
 		hasSel:   ui.NewSignal(false),
 
 		exporting: ui.NewSignal(""),
+
+		toolSide:     ui.NewSignal(0),
+		settingsOpen: ui.NewSignal(false),
 	}
 	return a
 }
@@ -158,13 +167,17 @@ func (a *app) layout() {
 				return false
 			})
 
-		a.controls()
+		ui.Show(func() bool { return a.toolSide.Get() == 1 },
+			func() { a.controls(true) },
+			func() { a.controls(false) })
+		a.settingsDialog()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ, a.redo)
 	ui.Shortcut(ui.Cmd, ui.KeyY, a.redo)
 	ui.Shortcut(ui.Cmd, ui.Key0, a.resetView)
+	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
 	ui.Shortcut(0, ui.KeyP, func() { a.tool.Set(int(ToolPencil)) })
 	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
@@ -551,6 +564,8 @@ func main() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
 		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			a.dataDir = dir
+			a.applySettings(loadSettings(dir))
 			d, v, compact := load(dir)
 			a.doc = d
 			if v[2] > 0 {
