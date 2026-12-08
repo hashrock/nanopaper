@@ -72,7 +72,7 @@ check_app() {
         && ok "アイコン" || fail "アイコン（Assets.car と CFBundleIcons~ipad）がない"
     local exe="$app/$(p CFBundleExecutable)"
     # 開発中だけのもの（MyGo のインスペクタ）と、Apple の非公開 API の名前。
-    strings "$exe" | grep -q "mygo-inspector\|MYGO_INSPECTOR=1" && fail "インスペクタが入っている" || ok "インスペクタなし"
+    strings "$exe" | grep -qE "mygo-inspector|MYGO_INSPECTOR=1" && fail "インスペクタが入っている" || ok "インスペクタなし"
 }
 
 echo
@@ -138,7 +138,7 @@ echo
 echo "検査（署名し直したもの）:"
 check_app "$SAPP"
 codesign --verify --strict --deep "$SAPP" && ok "署名が正しい" || fail "署名の検証に失敗"
-codesign -dvv "$SAPP" 2>&1 | grep -q "^Authority=Apple Distribution\|^Authority=iPhone Distribution" \
+codesign -dvv "$SAPP" 2>&1 | grep -qE "^Authority=(Apple|iPhone) Distribution" \
     && ok "配布用の証明書（$(codesign -dvv "$SAPP" 2>&1 | sed -n 's/^Authority=//p' | head -1)）" || fail "配布用の証明書で署名されていない"
 ENT=$(codesign -d --entitlements - --xml "$SAPP" 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null || true)
 echo "$ENT" | grep -q "get-task-allow</key>[[:space:]]*<true/>" && fail "get-task-allow が true（開発用）" || ok "get-task-allow なし"
