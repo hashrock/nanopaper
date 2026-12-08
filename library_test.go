@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -106,6 +107,41 @@ func TestLibrary(t *testing.T) {
 	tt.Frame()
 	if a.galleryOpen.Peek() || len(a.lib.list()) != n+1 {
 		t.Errorf("after New in the gallery: open %v, %d drawings", a.galleryOpen.Peek(), len(a.lib.list()))
+	}
+	a.leaveDrawing()
+	a.thumbing.Wait()
+}
+
+// TestGalleryScrolls fills the gallery past its height: it scrolls to the
+// last.
+func TestGalleryScrolls(t *testing.T) {
+	dir := t.TempDir()
+	a := newApp()
+	tt := ui.NewTester(a.layout, 1000, 700)
+	a.dataDir = dir
+	a.lib = library{dir: dir}
+	a.lib.migrate()
+	for i := range 30 {
+		id, _ := a.lib.create(fmt.Sprintf("絵 %02d", i))
+		_ = id
+	}
+	a.loadDrawing(a.startDrawing(""))
+	tt.Frame()
+	a.showGallery()
+	tt.Frame()
+	a.thumbing.Wait()
+	// The list is the last changed first: "絵 00" last.
+	last, ok := tt.Find("絵 00")
+	if !ok {
+		t.Fatal("the last drawing is not in the gallery")
+	}
+	if last.Y < 700 {
+		t.Fatalf("the last drawing shows at %v, in a window 700 high: nothing to scroll", last.Y)
+	}
+	tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 3000)
+	tt.Frame()
+	if got, _ := tt.Find("絵 00"); got.Y >= last.Y || got.Y > 700 {
+		t.Errorf("scrolled, the last drawing is at %v, was at %v", got.Y, last.Y)
 	}
 	a.leaveDrawing()
 	a.thumbing.Wait()

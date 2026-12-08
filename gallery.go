@@ -213,15 +213,17 @@ func (a *app) thumbBitmap(d drawingInfo) *ui.Bitmap {
 }
 
 var (
-	cardW    = float32(168)
-	cardImgH = float32(126)
+	cardW    = float32(208)
+	cardImgH = float32(156)
 	paperBg  = s.RGB(250, 248, 243)
 )
 
 // gallery is the gallery's dialog, and those it opens.
 func (a *app) gallery() {
 	ui.Dialog(a.galleryOpen, func(panel ui.Element) {
-		panel.Label("絵の一覧").Style(s.Width(780), s.MaxHeight(s.Percent(85)), s.Padding(20), s.Gap(14), s.Radius(14))
+		// Most of the window, the drawings scrolling under the title.
+		panel.Label("絵の一覧").Style(s.Width(s.Percent(92)), s.MaxWidth(1200), s.Height(s.Percent(88)),
+			s.Padding(20), s.Gap(14), s.Radius(14))
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text("絵の一覧").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 			ui.Spacer()
