@@ -150,6 +150,10 @@ func floor32(v float32) float32 {
 // renderer lacks its texture, so a canvas made from another one would
 // show that one as it is then, not as it was.
 type cache struct {
+	// hold keeps the tiles at the zoom they were drawn at, scaled, while
+	// two fingers zoom: drawing them all anew each time the fingers rest
+	// a moment stalls the GPU for a few hundred milliseconds.
+	hold    bool
 	tiles   map[[2]int32]*tile
 	zoom    float32 // device pixels per world unit the tiles are drawn at
 	version int
@@ -196,6 +200,10 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 	ox := float32(math.Round(float64(v.TX * scale)))
 	oy := float32(math.Round(float64(v.TY * scale)))
 	if c.zoom != 0 && z != c.zoom && len(c.tiles) > 0 && doc.version == c.version {
+		if c.hold {
+			c.preview(p, r, doc, z, ox, oy, scale)
+			return
+		}
 		if wait := zoomSettle - now.Sub(c.zoomedAt); wait > 0 {
 			c.preview(p, r, doc, z, ox, oy, scale)
 			p.RepaintAfter(wait)
@@ -243,7 +251,7 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 			tl := c.tiles[[2]int32{i, j}]
 			x := (ox + float32(i)*tileSize) / scale
 			y := (oy + float32(j)*tileSize) / scale
-			p.Image(tl.cv.Bitmap(), ui.Rect{X: r.X + x, Y: r.Y + y, W: tileSize / scale, H: tileSize / scale}, ui.FillBox)
+			drawTile(p, tl.cv, ui.Rect{X: r.X + x, Y: r.Y + y, W: tileSize / scale, H: tileSize / scale}, r)
 		}
 	}
 	// Keep the tiles about the view, for panning back; let the others go.
@@ -329,27 +337,69 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 // the overview, which shows where they do not reach (zooming out).
 func (c *cache) preview(p *ui.Painter, r ui.Rect, doc *Document, z, ox, oy, scale float32) {
 	k := z / c.zoom
-	p.Clip(r, 0, func() {
-		if ov := c.ov.get(p, doc, &c.b); ov != nil {
-			b := c.ov.world
-			p.Image(ov.Bitmap(), ui.Rect{
-				X: r.X + (b.X0*z+ox)/scale, Y: r.Y + (b.Y0*z+oy)/scale,
-				W: (b.X1 - b.X0) * z / scale, H: (b.Y1 - b.Y0) * z / scale,
-			}, ui.FillBox)
-		}
-		size := tileSize * k / scale
-		for key, tl := range c.tiles {
-			if !tl.valid {
+	// The tiles drawn at the zoom before, scaled, over the canvas.
+	step := tileSize * k
+	w, h := r.W*scale, r.H*scale
+	i0, i1 := int32(floor32(-ox/step)), int32(floor32((w-ox)/step))
+	j0, j1 := int32(floor32(-oy/step)), int32(floor32((h-oy)/step))
+	// What no tile covers (zooming out, or panned to) shows from the
+	// overview, low in resolution: only there, as the tiles are clear
+	// between the strokes, and it would blur them under.
+	var ov *ui.Canvas
+	var full ui.Rect
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			if tl := c.tiles[[2]int32{i, j}]; tl != nil && tl.valid {
 				continue
 			}
-			x := r.X + (ox+float32(key[0])*tileSize*k)/scale
-			y := r.Y + (oy+float32(key[1])*tileSize*k)/scale
-			if x > r.X+r.W || y > r.Y+r.H || x+size < r.X || y+size < r.Y {
+			if ov == nil {
+				if ov = c.ov.get(p, doc, &c.b); ov == nil {
+					break
+				}
+				b := c.ov.world
+				full = ui.Rect{
+					X: r.X + (b.X0*z+ox)/scale, Y: r.Y + (b.Y0*z+oy)/scale,
+					W: (b.X1 - b.X0) * z / scale, H: (b.Y1 - b.Y0) * z / scale,
+				}
+			}
+			cell := ui.Rect{X: r.X + (ox+float32(i)*step)/scale, Y: r.Y + (oy+float32(j)*step)/scale, W: step / scale, H: step / scale}
+			drawTile(p, ov, full, clipRect(cell, r))
+		}
+	}
+	size := step / scale
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			tl := c.tiles[[2]int32{i, j}]
+			if tl == nil || !tl.valid {
 				continue
 			}
-			p.Image(tl.cv.Bitmap(), ui.Rect{X: x, Y: y, W: size, H: size}, ui.FillBox)
+			x := r.X + (ox+float32(i)*step)/scale
+			y := r.Y + (oy+float32(j)*step)/scale
+			drawTile(p, tl.cv, ui.Rect{X: x, Y: y, W: size, H: size}, r)
 		}
-	})
+	}
+}
+
+// clipRect is the part of a inside b, empty if none.
+func clipRect(a, b ui.Rect) ui.Rect {
+	x0, y0 := max(a.X, b.X), max(a.Y, b.Y)
+	x1, y1 := min(a.X+a.W, b.X+b.W), min(a.Y+a.H, b.Y+b.H)
+	return ui.Rect{X: x0, Y: y0, W: max(x1-x0, 0), H: max(y1-y0, 0)}
+}
+
+// drawTile draws the canvas cv stretched over dst, only the part of it
+// inside r: the GPU samples no pixel out of view.
+func drawTile(p *ui.Painter, cv *ui.Canvas, dst, r ui.Rect) {
+	x0, y0 := max(dst.X, r.X), max(dst.Y, r.Y)
+	x1, y1 := min(dst.X+dst.W, r.X+r.W), min(dst.Y+dst.H, r.Y+r.H)
+	if x1 <= x0 || y1 <= y0 || dst.W <= 0 || dst.H <= 0 {
+		return
+	}
+	bm := cv.Bitmap()
+	bw, bh := bm.Size()
+	sx, sy := float32(bw)/dst.W, float32(bh)/dst.H
+	src := ui.Rect{X: (x0 - dst.X) * sx, Y: (y0 - dst.Y) * sy, W: (x1 - x0) * sx, H: (y1 - y0) * sy}
+	p.ImageRegion(bm, src, ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
 }
 
 // overview is the whole drawing in one canvas of at most overviewSize

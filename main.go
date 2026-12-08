@@ -99,7 +99,13 @@ type app struct {
 	fingerW  io.Closer
 	// Two fingers on iPad (gesture.go), once a finger went down on the
 	// canvas.
-	two            twoFingers
+	two         twoFingers
+	fingersDown int
+	// debugOpen shows the debug pane (a tap of four fingers).
+	debugOpen      *ui.Signal[bool]
+	debugText      *ui.Signal[string]
+	uictx          *ui.Context
+	flog           frameLog
 	fingerOnCanvas bool
 	// touchView is the view as a finger last touched, which a tap of
 	// fingers puts back.
@@ -126,14 +132,16 @@ func (a *app) now() float64 {
 
 func newApp() *app {
 	a := &app{
-		doc:      &Document{},
-		view:     View{Zoom: 1},
-		tool:     ui.NewSignal(int(ToolPencil)),
-		size:     ui.NewSignal(3.0),
-		zoomText: ui.NewSignal("100%"),
-		canUndo:  ui.NewSignal(false),
-		canRedo:  ui.NewSignal(false),
-		hasSel:   ui.NewSignal(false),
+		doc:       &Document{},
+		view:      View{Zoom: 1},
+		tool:      ui.NewSignal(int(ToolPencil)),
+		size:      ui.NewSignal(3.0),
+		zoomText:  ui.NewSignal("100%"),
+		debugOpen: ui.NewSignal(false),
+		debugText: ui.NewSignal(""),
+		canUndo:   ui.NewSignal(false),
+		canRedo:   ui.NewSignal(false),
+		hasSel:    ui.NewSignal(false),
 
 		exporting: ui.NewSignal(""),
 
@@ -211,6 +219,7 @@ func (a *app) layout() {
 			func() { a.controls(false) })
 		a.settingsDialog()
 		a.frameBar()
+		a.debugPane()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
@@ -253,6 +262,12 @@ var (
 )
 
 func (a *app) paint(p *ui.Painter, r ui.Rect) {
+	began, tiles0 := time.Now(), a.cache.tilesDrawn
+	defer func() {
+		if line := a.flog.painted(began, a.cache.tilesDrawn-tiles0); line != "" {
+			a.showDebug(line)
+		}
+	}()
 	// Keep the view on whole device pixels, so a pan moves the drawing of
 	// the strokes by whole pixels (cache.draw).
 	sc := p.Scale()
@@ -266,6 +281,7 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		paperShader.Draw(p, r, shader.Options{Values: paperValues})
 	}
 
+	a.cache.hold = a.two.on
 	a.cache.draw(p, r, v, a.doc)
 
 	// The live stroke, drawn directly in the window's DIPs.
@@ -305,6 +321,7 @@ func (a *app) eraserRadius() float32 { return float32(4 + a.size.Peek()*2) }
 // --- Input --------------------------------------------------------------
 
 func (a *app) pointer(ev ui.PointerEvent) {
+	a.flog.inputNow()
 	pt := ui.Point{X: ev.X, Y: ev.Y}
 	switch ev.Kind {
 	case ui.PointerPress:
@@ -312,8 +329,6 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		switch {
 		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
 			if ev.Pointer == ui.PointerTouch {
-				v := a.view
-				a.touchView = &v
 				a.fingerOnCanvas = true
 			}
 			// Fingers pan (the Apple Pencil draws); so do the middle button
@@ -328,10 +343,12 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		}
 	case ui.PointerMove:
 		if a.panning {
-			if letGoAway(pt) || a.two.on {
+			if letGoAway(pt) || a.two.on || ev.Pointer == ui.PointerTouch && a.fingersDown >= 2 {
 				// A press MyGo cancels, as a second finger goes down, is
-				// moved far off the window before it ends: no pan; nor
-				// while two fingers move the view.
+				// moved off before it ends (far off the window, or to its
+				// corner as both land at once): no pan while more than one
+				// finger is down, as the system tells first; nor while two
+				// fingers move the view.
 				return
 			}
 			a.panBy(pt.X-a.panLast.X, pt.Y-a.panLast.Y)
@@ -620,10 +637,13 @@ func (a *app) fingerTap(fingers int) {
 		a.undo()
 	case 3:
 		a.redo()
+	case 4:
+		a.debugOpen.Set(!a.debugOpen.Peek())
 	}
 }
 
 func (a *app) pencilSamples(samples []pencil.Sample) {
+	a.flog.inputNow()
 	if !a.canvas.Valid() {
 		return
 	}

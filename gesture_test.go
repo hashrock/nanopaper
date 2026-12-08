@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"hashpaper/modules/pencil"
 )
 
 // TestTwoFingers moves two fingers apart, around and together, in many
@@ -77,5 +79,25 @@ func TestSecondFingerNoFling(t *testing.T) {
 	ev(ui.PointerCancel, -1e6, -1e6)
 	if d := math.Hypot(float64(a.view.TX-v.TX), float64(a.view.TY-v.TY)); d > 1 {
 		t.Errorf("the view moved by %v as the press was let go away", d)
+	}
+}
+
+// TestBothFingersNoJump: two fingers landing at once, MyGo presses for the
+// first and moves it to the window's corner as it cancels it; the system
+// has told of both fingers first, so the view does not jump there.
+func TestBothFingersNoJump(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	a.fingers([]pencil.Finger{{ID: 1, X: 500, Y: 400}, {ID: 2, X: 300, Y: 500}})
+	v := a.view
+	ev(ui.PointerPress, 500, 400)
+	ev(ui.PointerMove, 0, -32)
+	ev(ui.PointerCancel, 0, -32)
+	if a.view != v {
+		t.Errorf("the view jumped to %+v from %+v", a.view, v)
 	}
 }

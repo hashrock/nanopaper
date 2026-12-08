@@ -28,11 +28,24 @@ type twoFingers struct {
 
 // fingers is the fingers on the screen, in the window's DIPs.
 func (a *app) fingers(fs []pencil.Finger) {
+	a.flog.inputNow()
+	if a.fingersDown == 0 && len(fs) > 0 {
+		// The view as the first finger lands, which a tap of fingers
+		// puts back (fingerTap): taken here, as the system sees every
+		// finger, also those that land on the controls.
+		v := a.view
+		a.touchView = &v
+	}
+	a.fingersDown = len(fs)
 	if len(fs) == 0 {
 		a.fingerOnCanvas = false
 	}
 	if len(fs) != 2 {
-		a.two.on = false
+		if a.two.on {
+			// The tiles draw at the zoom the fingers left.
+			a.two.on = false
+			a.canvas.Repaint()
+		}
 		return
 	}
 	if !a.canvas.Valid() {
