@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -155,7 +156,18 @@ type cache struct {
 	frame   int
 	b       batch
 	free    []*ui.Canvas
+
+	// While the zoom changes, the tiles show scaled over the overview, and
+	// are drawn at the new zoom once it rests for zoomSettle.
+	lastZoom float32
+	zoomedAt time.Time
+	ov       overview
+
+	tilesDrawn int // for tests
 }
+
+// zoomSettle is how long the zoom rests before the tiles are drawn at it.
+const zoomSettle = 150 * time.Millisecond
 
 type tile struct {
 	cv    *ui.Canvas
@@ -175,6 +187,21 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 		c.tiles = map[[2]int32]*tile{}
 	}
 	c.frame++
+	now := p.Now()
+	if z != c.lastZoom {
+		c.lastZoom, c.zoomedAt = z, now
+	}
+	// World (0, 0) in the element's device pixels; whole pixels, as the
+	// view is kept on them.
+	ox := float32(math.Round(float64(v.TX * scale)))
+	oy := float32(math.Round(float64(v.TY * scale)))
+	if c.zoom != 0 && z != c.zoom && len(c.tiles) > 0 && doc.version == c.version {
+		if wait := zoomSettle - now.Sub(c.zoomedAt); wait > 0 {
+			c.preview(p, r, doc, z, ox, oy, scale)
+			p.RepaintAfter(wait)
+			return
+		}
+	}
 	if z != c.zoom {
 		c.invalidateAll()
 		c.zoom = z
@@ -189,10 +216,6 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 			c.invalidate(wr)
 		}
 	}
-	// World (0, 0) in the element's device pixels; whole pixels, as the
-	// view is kept on them.
-	ox := float32(math.Round(float64(v.TX * scale)))
-	oy := float32(math.Round(float64(v.TY * scale)))
 	w, h := r.W*scale, r.H*scale
 	i0, i1 := int32(floor32(-ox/tileSize)), int32(floor32((w-ox)/tileSize))
 	j0, j1 := int32(floor32(-oy/tileSize)), int32(floor32((h-oy)/tileSize))
@@ -238,6 +261,7 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 // one pass over the strokes sorts them into the tiles they cross, then
 // each tile draws its own.
 func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32) {
+	c.tilesDrawn += len(stale)
 	sortIntoTiles(stale, strokes, z)
 	for _, tl := range stale {
 		tl.valid = true
@@ -299,6 +323,83 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 			}
 		}
 	}
+}
+
+// preview shows the tiles drawn at the zoom before, scaled to z, over
+// the overview, which shows where they do not reach (zooming out).
+func (c *cache) preview(p *ui.Painter, r ui.Rect, doc *Document, z, ox, oy, scale float32) {
+	k := z / c.zoom
+	p.Clip(r, 0, func() {
+		if ov := c.ov.get(p, doc, &c.b); ov != nil {
+			b := c.ov.world
+			p.Image(ov.Bitmap(), ui.Rect{
+				X: r.X + (b.X0*z+ox)/scale, Y: r.Y + (b.Y0*z+oy)/scale,
+				W: (b.X1 - b.X0) * z / scale, H: (b.Y1 - b.Y0) * z / scale,
+			}, ui.FillBox)
+		}
+		size := tileSize * k / scale
+		for key, tl := range c.tiles {
+			if !tl.valid {
+				continue
+			}
+			x := r.X + (ox+float32(key[0])*tileSize*k)/scale
+			y := r.Y + (oy+float32(key[1])*tileSize*k)/scale
+			if x > r.X+r.W || y > r.Y+r.H || x+size < r.X || y+size < r.Y {
+				continue
+			}
+			p.Image(tl.cv.Bitmap(), ui.Rect{X: x, Y: y, W: size, H: size}, ui.FillBox)
+		}
+	})
+}
+
+// overview is the whole drawing in one canvas of at most overviewSize
+// pixels a side, drawn when a zoom starts after the drawing changed.
+type overview struct {
+	cv      *ui.Canvas
+	world   Rect // what it shows, in world units
+	version int
+	ok      bool
+}
+
+const overviewSize = 1024
+
+func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
+	if o.ok && o.version == doc.version {
+		return o.cv
+	}
+	o.ok, o.version = true, doc.version
+	wb := emptyRect()
+	for _, s := range doc.Strokes {
+		if !s.deleted && len(s.Pts) > 0 {
+			wb = Rect{min(wb.X0, s.bounds.X0), min(wb.Y0, s.bounds.Y0), max(wb.X1, s.bounds.X1), max(wb.Y1, s.bounds.Y1)}
+		}
+	}
+	if wb.X0 > wb.X1 {
+		o.cv = nil
+		return nil
+	}
+	ppw := overviewSize / max(wb.X1-wb.X0, wb.Y1-wb.Y0, 1)
+	w := int(math.Ceil(float64((wb.X1-wb.X0)*ppw))) + 2
+	h := int(math.Ceil(float64((wb.Y1-wb.Y0)*ppw))) + 2
+	if o.cv == nil {
+		o.cv = ui.NewCanvas(w, h)
+	} else if cw, ch := o.cv.Size(); cw != w || ch != h {
+		o.cv = ui.NewCanvas(w, h)
+	}
+	// A pixel's margin all round.
+	x0, y0 := wb.X0-1/ppw, wb.Y0-1/ppw
+	o.world = Rect{x0, y0, x0 + float32(w)/ppw, y0 + float32(h)/ppw}
+	t := target{zoom: ppw, ox: -x0 * ppw, oy: -y0 * ppw, unitPx: 1, clip: Rect{0, 0, float32(w), float32(h)}}
+	o.cv.Draw(p, func(cp *ui.Painter) {
+		b.reset()
+		for _, s := range doc.Strokes {
+			if !s.deleted {
+				b.addStroke(s, t)
+			}
+		}
+		b.flush(cp, t)
+	})
+	return o.cv
 }
 
 // canvas returns a tile's canvas, reusing one let go.

@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -20,6 +21,7 @@ func TestCacheIncremental(t *testing.T) {
 	a.view = View{Zoom: 0.15}
 	a.canvas.Repaint()
 	tt.Frame()
+	tt.Advance(time.Second) // the zoom rests
 	// Pans in all directions, some by fractions of a DIP, then strokes
 	// added, then more pans.
 	for i, m := range [][2]float32{{13, 0}, {0, -7.3}, {-21.5, 9}, {3, 3}, {-40, -25}} {
@@ -77,4 +79,46 @@ func diff(a, b *image.RGBA) (n, worst int) {
 		}
 	}
 	return n, worst
+}
+
+// TestCacheZoom checks that while the zoom changes no tile is drawn (the
+// tiles drawn before show scaled), and that once it rests the tiles are
+// drawn at it, as drawing everything anew does.
+func TestCacheZoom(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 400, 300)
+	tt.SetScale(2)
+	for _, s := range sketchDoc(300).Strokes {
+		a.doc.Add(s)
+	}
+	a.view = View{Zoom: 0.1}
+	a.canvas.Repaint()
+	tt.Frame()
+	tt.Advance(time.Second)
+	before := a.cache.tilesDrawn
+	for i := 0; i < 5; i++ { // a pinch, out then in
+		k := float32(0.8)
+		if i >= 3 {
+			k = 1.6
+		}
+		a.zoomAt(200, 150, k)
+		tt.Frame()
+	}
+	if n := a.cache.tilesDrawn - before; n != 0 {
+		t.Errorf("%d tiles drawn while zooming", n)
+	}
+	if a.cache.ov.cv == nil {
+		t.Error("no overview shown while zooming")
+	}
+	tt.Advance(time.Second)
+	if a.cache.tilesDrawn == before {
+		t.Fatal("no tiles drawn once the zoom rested")
+	}
+	got := tt.Image()
+	a.cache.invalidateAll()
+	a.canvas.Repaint()
+	tt.Frame()
+	if n, worst := diff(got, tt.Image()); n > 0 {
+		t.Errorf("%d pixels differ from drawing everything anew (by up to %d)", n, worst)
+	}
 }
