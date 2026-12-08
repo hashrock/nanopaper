@@ -250,7 +250,7 @@ func (a *app) deleteSelection() {
 }
 
 var (
-	selColor    = s.RGB(37, 99, 235)
+	selColor    = s.RGB(38, 38, 42)
 	lassoColor  = s.RGBA(0, 0, 0, 0.6)
 	handleColor = s.RGB(255, 255, 255)
 )

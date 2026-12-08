@@ -72,6 +72,9 @@ func iconButton(icon *ui.SVG, name string) ui.Element {
 }
 
 func (a *app) controls() {
+	// A light theme, as the paper is, in the ink's color: the slider and
+	// the focus ring take it.
+	ui.Current().SetTheme(ui.LightTheme().WithAccent(ink))
 	sizeOpen := ui.NewSignal(false)
 
 	// The tools, top to bottom; the size; undo and redo.
