@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"hashpaper/locales"
 	"image/png"
 	"os"
 	"slices"
@@ -62,7 +63,7 @@ func (a *app) startDrawing(current string) string {
 	if len(l) > 0 {
 		return l[0].ID
 	}
-	id, _ := a.lib.create("無題")
+	id, _ := a.lib.create(locales.Untitled())
 	return id
 }
 
@@ -121,7 +122,7 @@ func (a *app) openDrawing(id string) {
 
 // newDrawing starts a drawing, empty.
 func (a *app) newDrawing() {
-	id, err := a.lib.create("無題")
+	id, err := a.lib.create(locales.Untitled())
 	if err != nil {
 		return
 	}
@@ -181,7 +182,7 @@ func (a *app) deleteDrawing(id string) {
 		next := ""
 		if l := a.lib.list(); len(l) > 0 {
 			next = l[0].ID
-		} else if n, err := a.lib.create("無題"); err == nil {
+		} else if n, err := a.lib.create(locales.Untitled()); err == nil {
 			next = n
 		}
 		if next != "" {
@@ -229,13 +230,13 @@ var (
 func (a *app) gallery() {
 	ui.Dialog(a.galleryOpen, func(panel ui.Element) {
 		// Most of the window, the drawings scrolling under the title.
-		panel.Label("絵の一覧").Style(s.Width(s.Percent(92)), s.MaxWidth(1200), s.Height(s.Percent(88)),
+		panel.Label(locales.Drawings()).Style(s.Width(s.Percent(92)), s.MaxWidth(1200), s.Height(s.Percent(88)),
 			s.Padding(20), s.Gap(14), s.Radius(14))
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text("絵の一覧").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
+			ui.Text(locales.Drawings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 			ui.Spacer()
-			ui.PrimaryButton("新規作成").OnClick(a.newDrawing)
-			iconButton(iconX, "閉じる (Esc)").OnClick(func() { a.galleryOpen.Set(false) })
+			ui.PrimaryButton(locales.NewDrawing()).OnClick(a.newDrawing)
+			iconButton(iconX, locales.CloseKey()).OnClick(func() { a.galleryOpen.Set(false) })
 		})
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Box().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(16)).Children(func() {
@@ -252,29 +253,29 @@ func (a *app) gallery() {
 	})
 
 	ui.Dialog(a.renameOpen, func(panel ui.Element) {
-		panel.Label("名前を変更").Style(s.Width(s.Percent(92)), s.MaxWidth(380), s.Padding(20), s.Gap(14), s.Radius(14))
-		ui.Text("名前を変更").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
+		panel.Label(locales.Rename()).Style(s.Width(s.Percent(92)), s.MaxWidth(380), s.Padding(20), s.Gap(14), s.Radius(14))
+		ui.Text(locales.Rename()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		done := func() {
 			a.renameDrawing(a.renaming, a.renameText.Peek())
 			a.renameOpen.Set(false)
 		}
-		ui.TextInput(a.renameText).OnSubmit(done).Label("名前")
+		ui.TextInput(a.renameText).OnSubmit(done).Label(locales.Name())
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			ui.Button("キャンセル").OnClick(func() { a.renameOpen.Set(false) })
-			ui.PrimaryButton("変更").OnClick(done)
+			ui.Button(locales.Cancel()).OnClick(func() { a.renameOpen.Set(false) })
+			ui.PrimaryButton(locales.RenameDone()).OnClick(done)
 		})
 	})
 
-	ui.AlertDialog(a.deleteOpen, func() string { return "「" + a.deleteName.Get() + "」を削除しますか？" },
-		"データフォルダの trash に移します。",
-		ui.AlertButton{Label: "キャンセル"},
-		ui.AlertButton{Label: "削除", Destructive: true, OnClick: func() { a.deleteDrawing(a.deleting) }})
+	ui.AlertDialog(a.deleteOpen, func() string { return locales.DeleteDrawing(a.deleteName.Get()) },
+		locales.DeleteDrawingNote(),
+		ui.AlertButton{Label: locales.Cancel()},
+		ui.AlertButton{Label: locales.Delete(), Destructive: true, OnClick: func() { a.deleteDrawing(a.deleting) }})
 }
 
 // galleryCard is a drawing in the gallery: its picture opens it.
 func (a *app) galleryCard(d drawingInfo) {
 	ui.Column().Style(s.Width(cardW), s.Gap(6)).Children(func() {
-		open := ui.Button("").Label("「"+d.Name+"」を開く").Style(s.Width(cardW), s.Height(cardImgH), s.Padding(6),
+		open := ui.Button("").Label(locales.OpenDrawing(d.Name)).Style(s.Width(cardW), s.Height(cardImgH), s.Padding(6),
 			s.Radius(10), s.Background(paperBg), s.BorderWidth(1), s.BorderColor(s.RGBA(38, 38, 42, 0.12)))
 		if d.ID == a.current {
 			open.Style(s.BorderWidth(2), s.BorderColor(ink))
@@ -292,15 +293,15 @@ func (a *app) galleryCard(d drawingInfo) {
 				ui.Text(d.Name).Style(s.FontSize(13), s.TextColor(ink))
 				ui.Text(d.Modified.Format("2006/01/02 15:04")).Style(s.FontSize(11), s.TextColor(inkSoft))
 			})
-			iconButton(iconMore, "「"+d.Name+"」の操作").Style(s.Width(28)).Menu(func(m *ui.Menu) {
-				m.Item("名前を変更…").OnClick(func() {
+			iconButton(iconMore, locales.DrawingActions(d.Name)).Style(s.Width(28)).Menu(func(m *ui.Menu) {
+				m.Item(locales.RenameMenu()).OnClick(func() {
 					a.renaming = d.ID
 					a.renameText.Set(d.Name)
 					a.renameOpen.Set(true)
 				})
-				m.Item("複製").OnClick(func() { a.duplicateDrawing(d.ID) })
+				m.Item(locales.Duplicate()).OnClick(func() { a.duplicateDrawing(d.ID) })
 				m.Separator()
-				m.Item("削除…").Danger().OnClick(func() {
+				m.Item(locales.DeleteMenu()).Danger().OnClick(func() {
 					a.deleting = d.ID
 					a.deleteName.Set(d.Name)
 					a.deleteOpen.Set(true)

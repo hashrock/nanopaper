@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"hashpaper/locales"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,7 +34,7 @@ func TestLibrary(t *testing.T) {
 	a.loadDrawing(a.startDrawing(""))
 	tt.Frame()
 	first := a.current
-	if len(a.doc.Strokes) != 1 || a.docName.Peek() != "スケッチ" {
+	if len(a.doc.Strokes) != 1 || a.docName.Peek() != locales.Sketch() {
 		t.Fatalf("after moving: %d strokes, named %q", len(a.doc.Strokes), a.docName.Peek())
 	}
 
@@ -75,7 +76,7 @@ func TestLibrary(t *testing.T) {
 	}
 	var cp string
 	for _, d := range l {
-		if d.Name == "ネーム 1 のコピー" {
+		if d.Name == locales.CopyName("ネーム 1") {
 			cp = d.ID
 		}
 	}
@@ -106,11 +107,11 @@ func TestLibrary(t *testing.T) {
 	// Copied with the gallery open, the copy shows in it.
 	a.duplicateDrawing(a.current)
 	tt.Frame()
-	if _, ok := tt.Find("「" + a.docName.Peek() + " のコピー」を開く"); !ok {
+	if _, ok := tt.Find(locales.OpenDrawing(locales.CopyName(a.docName.Peek()))); !ok {
 		t.Error("the copy is not in the gallery open")
 	}
 	n := len(a.lib.list())
-	tt.Click("新規作成")
+	tt.Click(locales.NewDrawing())
 	tt.Frame()
 	if a.galleryOpen.Peek() || len(a.lib.list()) != n+1 {
 		t.Errorf("after New in the gallery: open %v, %d drawings", a.galleryOpen.Peek(), len(a.lib.list()))

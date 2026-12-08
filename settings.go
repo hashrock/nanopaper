@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"hashpaper/locales"
 	"io"
 	"os"
 	"path/filepath"
@@ -79,7 +80,7 @@ func (a *app) applySettings(st settings) {
 	if i := slices.Index(exportSizes, st.ExportSize); i >= 0 {
 		a.exportSize.Set(i)
 	}
-	if st.PageFlow >= 0 && st.PageFlow < len(pageFlows) {
+	if st.PageFlow >= 0 && st.PageFlow < pageFlowCount {
 		a.pageFlow.Set(st.PageFlow)
 	}
 	smooth := 0
@@ -100,28 +101,28 @@ var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Label("設定").Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
-		ui.Text("設定").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
+		panel.Label(locales.Settings()).Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
+		ui.Text(locales.Settings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		ui.Box().Style(settingRow).Children(func() {
-			ui.Text("ツールバーの位置").Style(s.TextColor(ink))
-			ui.Segmented(a.toolSide, "左", "右").Label("ツールバーの位置")
+			ui.Text(locales.ToolbarSide()).Style(s.TextColor(ink))
+			ui.Segmented(a.toolSide, locales.Left(), locales.Right()).Label(locales.ToolbarSide())
 		})
 		ui.Box().Style(settingRow).Children(func() {
-			ui.Text("ページの書き出し（長辺 px）").Style(s.TextColor(ink))
-			ui.Segmented(a.exportSize, "1024", "2048", "4096").Label("ページの書き出しサイズ")
+			ui.Text(locales.ExportSize()).Style(s.TextColor(ink))
+			ui.Segmented(a.exportSize, "1024", "2048", "4096").Label(locales.ExportSizeLabel())
 		})
 		ui.Box().Style(settingRow).Children(func() {
-			ui.Text("次のページ").Style(s.TextColor(ink))
-			ui.Segmented(a.pageFlow, pageFlows...).Label("次のページの位置")
+			ui.Text(locales.NextPage()).Style(s.TextColor(ink))
+			ui.Segmented(a.pageFlow, pageFlows()...).Label(locales.NextPageLabel())
 		})
 		if a.touchscreen {
 			ui.Box().Style(settingRow).Children(func() {
-				ui.Text("描く道具").Style(s.TextColor(ink))
-				ui.Segmented(a.pencilOnly, "指とペン", "Apple Pencil のみ").Label("描く道具")
+				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
+				ui.Segmented(a.pencilOnly, locales.FingersAndPen(), locales.PencilOnly()).Label(locales.DrawWith())
 			})
 		}
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
-			ui.Button("閉じる").OnClick(func() { a.settingsOpen.Set(false) })
+			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
 		})
 	})
 

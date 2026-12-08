@@ -1,0 +1,153 @@
+{
+  "@@locale": "en",
+  "ratioA4Portrait": "A4 Portrait",
+  "ratioA4Landscape": "A4 Landscape",
+  "ratioSquare": "Square",
+  "flowLeft": "Left (manga)",
+  "flowRight": "Right",
+  "flowDown": "Down",
+  "newPageRatio": "Proportions of a new page",
+  "dragToCreate": "Drag to create",
+  "addPage": "Add Page",
+  "pageN": "Page {n}",
+  "@pageN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "moveEarlier": "Move Earlier",
+  "moveLater": "Move Later",
+  "export": "Export",
+  "duplicate": "Duplicate",
+  "deleteKey": "Delete (Delete)",
+  "delete": "Delete",
+  "done": "Done",
+  "pagesEmpty": "No pages yet. Add them by editing the artboards.",
+  "editArtboards": "Edit Artboards",
+  "editArtboardsMenu": "Edit Artboards…",
+  "exportAll": "{count, plural, one {Export # Page} other {Export All # Pages}}",
+  "@exportAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportAllPages": "{count, plural, one {Export # Page} other {Export All # Pages}}",
+  "@exportAllPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exporting": "Exporting…",
+  "exportingProgress": "Exporting {done}/{total}",
+  "@exportingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "exportFailed": "Couldn’t Export",
+  "exportFolder": "Folder to export the pages to",
+  "exportHere": "Export Here",
+  "nothingToExport": "There is nothing to export",
+  "untitled": "Untitled",
+  "sketch": "Sketch",
+  "copyName": "{name} copy",
+  "@copyName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "drawings": "Drawings",
+  "drawingsKey": "Drawings (⌘O)",
+  "drawingsOf": "Drawings (⌘O) — {name}",
+  "@drawingsOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "newDrawing": "New",
+  "closeKey": "Close (Esc)",
+  "close": "Close",
+  "rename": "Rename",
+  "renameMenu": "Rename…",
+  "name": "Name",
+  "cancel": "Cancel",
+  "renameDone": "Rename",
+  "deleteDrawing": "Delete “{name}”?",
+  "@deleteDrawing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteDrawingNote": "It moves to the trash folder in the app’s data.",
+  "deleteMenu": "Delete…",
+  "openDrawing": "Open “{name}”",
+  "@openDrawing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "drawingActions": "Actions for “{name}”",
+  "@drawingActions": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "open": "Open…",
+  "settings": "Settings",
+  "settingsMenu": "Settings…",
+  "toolbarSide": "Toolbar position",
+  "left": "Left",
+  "right": "Right",
+  "exportSize": "Page export (long side, px)",
+  "exportSizeLabel": "Size of exported pages",
+  "nextPage": "Next page",
+  "nextPageLabel": "Where the next page goes",
+  "drawWith": "Draw with",
+  "fingersAndPen": "Fingers and pen",
+  "pencilOnly": "Apple Pencil only",
+  "toolPencil": "Pencil (P)",
+  "toolPen": "Pen (B)",
+  "toolEraser": "Eraser (E)",
+  "toolSelect": "Select (V)",
+  "size": "Size",
+  "sizeKey": "Size ([ ])",
+  "pencil": "Pencil",
+  "pencilGrain": "Paper grain",
+  "pencilSmooth": "Smooth",
+  "pencilTexture": "Pencil texture",
+  "drawWithFingers": "Draw with fingers",
+  "undoKey": "Undo (⌘Z)",
+  "redoKey": "Redo (⇧⌘Z)",
+  "resetView": "Reset to 100%, no rotation",
+  "resetViewKey": "Reset to 100%, no rotation (⌘0)",
+  "deleteSelection": "Delete Selection (Delete)",
+  "artboards": "Artboards (F)",
+  "pages": "Pages",
+  "exportPNG": "Export as PNG",
+  "exportScreen": "Export Screen",
+  "exportSelection": "Export Selection",
+  "exportDrawing": "Export Whole Drawing",
+  "more": "More",
+  "clearAll": "Clear All"
+}

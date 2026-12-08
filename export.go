@@ -2,7 +2,7 @@ package main
 
 import (
 	"errors"
-	"fmt"
+	"hashpaper/locales"
 	"image"
 	"image/png"
 	"math"
@@ -116,9 +116,9 @@ func (a *app) runExport(jobs []exportJob, many bool) {
 		return
 	}
 	ctx := ui.Current()
-	a.exporting.Set("書き出し中…")
+	a.exporting.Set(locales.Exporting())
 	progress := func(i int) {
-		ctx.Post(func() { a.exporting.Set(fmt.Sprintf("書き出し中 %d/%d", i, len(jobs))) })
+		ctx.Post(func() { a.exporting.Set(locales.ExportingProgress(i, len(jobs))) })
 	}
 	go func() {
 		var err error
@@ -130,7 +130,7 @@ func (a *app) runExport(jobs []exportJob, many bool) {
 		ctx.Post(func() {
 			a.exporting.Set("")
 			if err != nil {
-				mygo.Dialog.Error("書き出せませんでした", err.Error())
+				mygo.Dialog.Error(locales.ExportFailed(), err.Error())
 			}
 		})
 	}()
@@ -170,7 +170,7 @@ func exportMany(jobs []exportJob, progress func(int)) error {
 		}
 	} else {
 		dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Title: "ページを書き出すフォルダ", ButtonLabel: "ここに書き出す",
+			Title: locales.ExportFolder(), ButtonLabel: locales.ExportHere(),
 			Directory: true, CreateDirectories: true,
 		})
 		if err != nil || len(dirs) == 0 {
@@ -235,7 +235,7 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32) (*image.RGBA, error) 
 	w := int(math.Ceil(float64((area.X1 - area.X0) * ppw)))
 	h := int(math.Ceil(float64((area.Y1 - area.Y0) * ppw)))
 	if w <= 0 || h <= 0 {
-		return nil, errors.New("書き出す範囲がありません")
+		return nil, errors.New(locales.NothingToExport())
 	}
 	comp := render.Composition{
 		Width: w, Height: h, FPS: 30, Frames: 1, Scale: 1,

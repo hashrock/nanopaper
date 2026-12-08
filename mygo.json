@@ -11,10 +11,11 @@
     "launchScreen": { "background": "#FAF8F3" },
     "infoPlist": {
       "UIDeviceFamily": [2],
-      "CFBundleDevelopmentRegion": "ja",
-      "CFBundleLocalizations": ["ja"],
-      "NSPhotoLibraryAddUsageDescription": "書き出した絵を写真に保存するために使います。"
+      "CFBundleDevelopmentRegion": "en",
+      "CFBundleLocalizations": ["en", "ja"],
+      "NSPhotoLibraryAddUsageDescription": "Used to save the drawings you export to Photos."
     }
   },
-  "android": { "minSdk": 26 }
+  "android": { "minSdk": 26 },
+  "i18n": { "dir": "locales", "source": "en" }
 }

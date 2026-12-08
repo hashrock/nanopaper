@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"hashpaper/locales"
 	"math"
 	"slices"
 
@@ -17,19 +18,24 @@ import (
 
 // frameRatio is a page's proportions, width to height.
 type frameRatio struct {
-	name string
+	name func() string
 	w, h float32
 }
 
 var frameRatios = []frameRatio{
-	{"A4 縦", 1, math.Sqrt2},
-	{"A4 横", math.Sqrt2, 1},
-	{"正方形", 1, 1},
-	{"16:9", 16, 9},
+	{locales.RatioA4Portrait, 1, math.Sqrt2},
+	{locales.RatioA4Landscape, math.Sqrt2, 1},
+	{locales.RatioSquare, 1, 1},
+	{func() string { return "16:9" }, 16, 9},
 }
 
 // pageFlows are where the next page goes from the last.
-var pageFlows = []string{"左へ（漫画）", "右へ", "下へ"}
+func pageFlows() []string {
+	return []string{locales.FlowLeft(), locales.FlowRight(), locales.FlowDown()}
+}
+
+// pageFlowCount is how many pageFlows there are.
+const pageFlowCount = 3
 
 // startBoards edits the pages: the drawing tools rest; a page is
 // selected by a tap, moved by a drag, sized by its handles, and a drag
@@ -477,30 +483,30 @@ func (a *app) boardBarPanel() {
 			i := a.boardSel.Get()
 			a.pageCount.Get()
 			if i < 0 || i >= len(a.doc.Boards) {
-				ui.Segmented(a.frameRatio, "A4 縦", "A4 横", "正方形", "16:9").Label("新しいページの比率")
+				ui.Segmented(a.frameRatio, locales.RatioA4Portrait(), locales.RatioA4Landscape(), locales.RatioSquare(), "16:9").Label(locales.NewPageRatio())
 				ui.Spacer()
-				ui.Text("ドラッグで作成").Style(s.FontSize(12), s.TextColor(inkSoft))
-				ui.PrimaryButton("ページを追加").OnClick(a.addBoard)
+				ui.Text(locales.DragToCreate()).Style(s.FontSize(12), s.TextColor(inkSoft))
+				ui.PrimaryButton(locales.AddPage()).OnClick(a.addBoard)
 				return
 			}
-			ui.Text(fmt.Sprintf("ページ %d", i+1)).Style(s.FontSize(13), s.TextColor(ink), s.Padding(0, 6))
-			iconButton(iconUp, "前へ").Disabled(i == 0).OnClick(func() {
+			ui.Text(locales.PageN(i+1)).Style(s.FontSize(13), s.TextColor(ink), s.Padding(0, 6))
+			iconButton(iconUp, locales.MoveEarlier()).Disabled(i == 0).OnClick(func() {
 				a.movePage(i, i-1)
 				a.boardSel.Set(i - 1)
 			})
-			iconButton(iconDown, "後ろへ").Disabled(i == len(a.doc.Boards)-1).OnClick(func() {
+			iconButton(iconDown, locales.MoveLater()).Disabled(i == len(a.doc.Boards)-1).OnClick(func() {
 				a.movePage(i, i+1)
 				a.boardSel.Set(i + 1)
 			})
 			ui.Spacer()
-			ui.Button("書き出し").Disabled(func() bool { return a.exporting.Get() != "" }).OnClick(func() {
+			ui.Button(locales.Export()).Disabled(func() bool { return a.exporting.Get() != "" }).OnClick(func() {
 				a.runExport([]exportJob{a.boardJob(a.doc.Boards[i], fmt.Sprintf("page-%03d", i+1))}, false)
 			})
-			ui.Button("複製").OnClick(func() { a.duplicateBoard(i) })
-			iconButton(iconTrash, "削除 (Delete)").OnClick(func() { a.deletePage(i) })
+			ui.Button(locales.Duplicate()).OnClick(func() { a.duplicateBoard(i) })
+			iconButton(iconTrash, locales.DeleteKey()).OnClick(func() { a.deletePage(i) })
 		})
 		ui.Box().Style(s.Width(1), s.Height(22), s.Background(s.RGBA(0, 0, 0, 0.08)))
-		ui.Button("完了").OnClick(a.stopBoards)
+		ui.Button(locales.Done()).OnClick(a.stopBoards)
 	})
 }
 
@@ -523,9 +529,9 @@ func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side)
 		ui.Dynamic(func() {
 			n := a.pageCount.Get()
 			if n == 0 {
-				ui.Text("ページはまだありません。アートボード編集から追加できます。").
+				ui.Text(locales.PagesEmpty()).
 					Style(s.TextColor(inkSoft), s.FontSize(12), s.Padding(6))
-				ui.Button("アートボードを編集").Style(s.Width(s.Fill)).OnClick(func() {
+				ui.Button(locales.EditArtboards()).Style(s.Width(s.Fill)).OnClick(func() {
 					open.Set(false)
 					a.startBoards()
 				})
@@ -533,7 +539,7 @@ func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side)
 			}
 			for i := range n {
 				ui.Row().Style(s.Align(s.Center), s.Gap(0)).Children(func() {
-					ui.Button(fmt.Sprintf("ページ %d", i+1)).Style(iconBtn, s.Width(s.Auto), s.Grow(1),
+					ui.Button(locales.PageN(i+1)).Style(iconBtn, s.Width(s.Auto), s.Grow(1),
 						s.Justify(s.Start), s.Padding(0, 8), s.FontSize(13), s.TextColor(ink)).
 						OnClick(func() {
 							a.showPage(i)
@@ -541,13 +547,13 @@ func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side)
 								a.boardSel.Set(i)
 							}
 						})
-					iconButton(iconUp, "前へ").Style(s.Width(28)).Disabled(i == 0).OnClick(func() { a.movePage(i, i-1) })
-					iconButton(iconDown, "後ろへ").Style(s.Width(28)).Disabled(i == n-1).OnClick(func() { a.movePage(i, i+1) })
-					iconButton(iconTrash, "削除").Style(s.Width(28)).OnClick(func() { a.deletePage(i) })
+					iconButton(iconUp, locales.MoveEarlier()).Style(s.Width(28)).Disabled(i == 0).OnClick(func() { a.movePage(i, i-1) })
+					iconButton(iconDown, locales.MoveLater()).Style(s.Width(28)).Disabled(i == n-1).OnClick(func() { a.movePage(i, i+1) })
+					iconButton(iconTrash, locales.Delete()).Style(s.Width(28)).OnClick(func() { a.deletePage(i) })
 				})
 			}
 			ui.Box().Style(rule, s.Width(s.Fill))
-			ui.Button(fmt.Sprintf("すべて書き出し（%d枚）", n)).Style(s.Width(s.Fill)).
+			ui.Button(locales.ExportAll(n)).Style(s.Width(s.Fill)).
 				Disabled(func() bool { return a.exporting.Get() != "" }).
 				OnClick(func() {
 					open.Set(false)

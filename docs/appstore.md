@@ -16,7 +16,7 @@
 | デバッグ機能 | 2.3.1 隠し機能 | 4 本指のデバッグ表示は外した。性能計測は環境変数 `HASHPAPER_PERF` がないと動かない |
 | 非公開 API | 2.5.1 | MyGo のビルドが Apple の非公開メソッド名を含むものを止める |
 | 対応端末 | 2.3 | iPad だけ（`UIDeviceFamily = [2]`）。iPhone を含めると iPhone のスクリーンショットと狭い画面の UI が要る |
-| 言語 | 2.3.7 | UI は日本語だけ。`CFBundleDevelopmentRegion = ja`、`CFBundleLocalizations = [ja]` にして、App Store の「言語」に英語と出ないようにした |
+| 言語 | 2.3.7 | UI は英語と日本語（`locales/`、OS の優先言語で選ぶ。ほかの言語の人には英語）。`CFBundleDevelopmentRegion = en`、`CFBundleLocalizations = [en, ja]`。写真の許可の文言は `resources/ja.lproj/InfoPlist.strings` で日本語に。App Store Connect には英語の説明文とスクリーンショットも用意する |
 
 `scripts/appstore.sh` がこれらをビルドのたびに検査する（Bundle ID・版・暗号化・端末・用途の説明・起動画面・向き・
 Privacy manifest・アイコン・開発用のインスペクタ、署名し直したあとは配布用の証明書・get-task-allow・プロファイル）。
@@ -34,7 +34,7 @@ Privacy manifest・アイコン・開発用のインスペクタ、署名し直�
 5. **説明文・キーワード・サポート URL**: 説明に、ない機能（レイヤー、色など）を書かない（2.3.1）。
    サポート URL は必須。
 6. **年齢制限**: 質問にすべて「いいえ」で 4+。
-7. **価格・配信地域**。日本だけにするなら UI が日本語だけでも問題になりにくい。
+7. **価格・配信地域**。UI が英語にも対応したので、日本以外にも出せる。
 8. **審査メモ**: 「ログイン不要。指で描けます。2 本指でパン・ズーム、2 本指タップで取り消し。
    右上の ▦ で絵の一覧、⬚ でページ（アートボード）を編集」と書いておくと、最小機能（4.2）の誤解を避けやすい。
 

@@ -2,7 +2,7 @@ package main
 
 import (
 	_ "embed"
-	"fmt"
+	"hashpaper/locales"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -108,19 +108,19 @@ func (a *app) controls(toolsRight bool) {
 		for _, t := range []struct {
 			tool Tool
 			icon *ui.SVG
-			name string
+			name func() string
 		}{
-			{ToolPencil, iconPencil, "鉛筆 (P)"},
-			{ToolInk, iconPen, "ペン (B)"},
-			{ToolEraser, iconEraser, "消しゴム (E)"},
-			{ToolSelect, iconLasso, "選択 (V)"},
+			{ToolPencil, iconPencil, locales.ToolPencil},
+			{ToolInk, iconPen, locales.ToolPen},
+			{ToolEraser, iconEraser, locales.ToolEraser},
+			{ToolSelect, iconLasso, locales.ToolSelect},
 		} {
-			iconButton(t.icon, t.name).
+			iconButton(t.icon, t.name()).
 				Checked(func() bool { return Tool(a.tool.Get()) == t.tool }).
 				OnClick(func() { a.tool.Set(int(t.tool)) })
 		}
 		ui.Box().Style(rule)
-		size := ui.Button("").Label("太さ").Tooltip("太さ ([ ])").Style(iconBtn).
+		size := ui.Button("").Label(locales.Size()).Tooltip(locales.SizeKey()).Style(iconBtn).
 			Checked(sizeOpen).
 			OnClick(func() { sizeOpen.Set(!sizeOpen.Peek()) }).
 			Children(func() {
@@ -133,78 +133,78 @@ func (a *app) controls(toolsRight bool) {
 		ui.Popover(size, sizeOpen, func(p ui.Element) {
 			p.Style(s.Padding(10, 12), s.Radius(10), s.Gap(10))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Slider(a.size, 0.5, 24).Label("太さ").Style(s.Width(140))
+				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Width(140))
 				ui.Textf("%.1f", a.size).Style(s.TextColor(inkSoft), s.FontSize(12), s.Width(26))
 			})
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Text("鉛筆").Style(s.TextColor(inkSoft), s.FontSize(12))
-				ui.Segmented(a.pencilSmooth, "紙目あり", "なめらか").Label("鉛筆の質感")
+				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(12))
+				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).Label(locales.PencilTexture())
 			})
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
 		if a.touchscreen {
 			// Fingers draw (lit), or pan with the pencil drawing.
 			ui.Box().Style(rule)
-			iconButton(iconPointer, "指で描く").Checked(func() bool { return a.pencilOnly.Get() == 0 }).
+			iconButton(iconPointer, locales.DrawWithFingers()).Checked(func() bool { return a.pencilOnly.Get() == 0 }).
 				OnClick(func() { a.pencilOnly.Set(1 - a.pencilOnly.Peek()) })
 		}
 		ui.Box().Style(rule)
-		iconButton(iconUndo, "取り消す (⌘Z)").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
-		iconButton(iconRedo, "やり直す (⇧⌘Z)").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
+		iconButton(iconUndo, locales.UndoKey()).Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
+		iconButton(iconRedo, locales.RedoKey()).Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
 	})
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
 	ui.Row().Style(panel, s.Top(14), actionsAt).Children(func() {
 		// The gallery, once the app has a library (not in tests).
-		iconButton(iconGrid, "絵の一覧 (⌘O)").Hidden(func() bool { return a.docName.Get() == "" }).
-			Tooltip(func() string { return "絵の一覧 (⌘O) — " + a.docName.Get() }).OnClick(a.showGallery)
-		ui.Button(func() string { return a.zoomText.Get() }).Label("100%・回転なしに戻す").Tooltip("100%・回転なしに戻す (⌘0)").
+		iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
+			Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)
+		ui.Button(func() string { return a.zoomText.Get() }).Label(locales.ResetView()).Tooltip(locales.ResetViewKey()).
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
-		iconButton(iconTrash, "選択を削除 (Delete)").Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
-		iconButton(iconFrame, "アートボード (F)").Checked(a.boardMode).OnClick(func() {
+		iconButton(iconTrash, locales.DeleteSelection()).Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
+		iconButton(iconFrame, locales.Artboards()).Checked(a.boardMode).OnClick(func() {
 			if a.boardMode.Peek() {
 				a.stopBoards()
 			} else {
 				a.startBoards()
 			}
 		})
-		pages := iconButton(iconPages, "ページ").Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
+		pages := iconButton(iconPages, locales.Pages()).Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
 		a.pagesPanel(pages, pagesOpen, pagesSide)
-		iconButton(iconDownload, "PNG で書き出し").
+		iconButton(iconDownload, locales.ExportPNG()).
 			Disabled(func() bool { return a.exporting.Get() != "" }).
 			Tooltip(func() string {
 				if t := a.exporting.Get(); t != "" {
 					return t
 				}
-				return "PNG で書き出し"
+				return locales.ExportPNG()
 			}).
 			Menu(func(m *ui.Menu) {
-				m.Item("画面を書き出し").OnClick(a.exportScreen)
+				m.Item(locales.ExportScreen()).OnClick(a.exportScreen)
 				if a.sel.any() {
-					m.Item("選択を書き出し").Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+					m.Item(locales.ExportSelection()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
 				} else {
-					m.Item("絵全体を書き出し").Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+					m.Item(locales.ExportDrawing()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
 				}
-				m.Item("アートボードを編集…").OnClick(a.startBoards)
+				m.Item(locales.EditArtboardsMenu()).OnClick(a.startBoards)
 				m.Separator()
-				m.Item(fmt.Sprintf("ページをすべて書き出し（%d枚）", len(a.doc.Boards))).
+				m.Item(locales.ExportAllPages(len(a.doc.Boards))).
 					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
 			})
-		iconButton(iconMore, "その他").Menu(func(m *ui.Menu) {
+		iconButton(iconMore, locales.More()).Menu(func(m *ui.Menu) {
 			if a.current != "" {
-				m.Item("新規作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.newDrawing)
-				m.Item("開く…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.showGallery)
-				m.Item("名前を変更…").OnClick(func() {
+				m.Item(locales.NewDrawing()).Shortcut(ui.Cmd, ui.KeyN).OnClick(a.newDrawing)
+				m.Item(locales.Open()).Shortcut(ui.Cmd, ui.KeyO).OnClick(a.showGallery)
+				m.Item(locales.RenameMenu()).OnClick(func() {
 					a.renaming = a.current
 					a.renameText.Set(a.docName.Peek())
 					a.renameOpen.Set(true)
 				})
-				m.Item("複製").OnClick(func() { a.duplicateDrawing(a.current) })
+				m.Item(locales.Duplicate()).OnClick(func() { a.duplicateDrawing(a.current) })
 				m.Separator()
 			}
-			m.Item("設定…").Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
+			m.Item(locales.SettingsMenu()).Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
 			m.Separator()
-			m.Item("すべて消去").Danger().OnClick(func() {
+			m.Item(locales.ClearAll()).Danger().OnClick(func() {
 				a.clearSelection()
 				a.doc.Clear()
 				a.afterChange()

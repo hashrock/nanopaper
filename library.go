@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"hashpaper/locales"
 	"image/png"
 	"io"
 	"math"
@@ -65,7 +66,7 @@ func (l library) migrate() error {
 	if len(old) == 0 {
 		return os.MkdirAll(filepath.Join(l.dir, libName), 0o755)
 	}
-	id, err := l.create("スケッチ")
+	id, err := l.create(locales.Sketch())
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func (l library) meta(id string) drawingMeta {
 		json.Unmarshal(b, &m)
 	}
 	if m.Name == "" {
-		m.Name = "無題"
+		m.Name = locales.Untitled()
 	}
 	return m
 }
@@ -154,7 +155,7 @@ func (l library) rename(id, name string) error {
 
 // duplicate copies the drawing id, as "… のコピー", returning the copy's id.
 func (l library) duplicate(id string) (string, error) {
-	cp, err := l.create(l.meta(id).Name + " のコピー")
+	cp, err := l.create(locales.CopyName(l.meta(id).Name))
 	if err != nil {
 		return "", err
 	}

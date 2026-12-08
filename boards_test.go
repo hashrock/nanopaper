@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hashpaper/locales"
 	"math"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ func TestPages(t *testing.T) {
 	a.startBoards()
 	tt.Frame()
 	for range 3 {
-		tt.Click("ページを追加")
+		tt.Click(locales.AddPage())
 		tt.Frame()
 		a.boardSel.Set(-1) // the bar adds again
 		tt.Frame()
@@ -138,19 +139,19 @@ func TestPagesPanelDelete(t *testing.T) {
 	a.doc.SetBoards([]Board{{0, 0, 100, 141}, {200, 0, 100, 141}})
 	a.afterChange()
 	tt.Frame()
-	tt.Click("ページ")
+	tt.Click(locales.Pages())
 	tt.Frame()
-	tt.Click("削除")
+	tt.Click(locales.Delete())
 	tt.Frame()
-	if _, ok := tt.Find("ページ 2"); ok || len(a.doc.Boards) != 1 {
+	if _, ok := tt.Find(locales.PageN(2)); ok || len(a.doc.Boards) != 1 {
 		t.Fatalf("after deleting one: %d pages, page 2 still listed %v", len(a.doc.Boards), ok)
 	}
-	tt.Click("削除")
+	tt.Click(locales.Delete())
 	tt.Frame()
 	if len(a.doc.Boards) != 0 {
 		t.Fatalf("%d pages", len(a.doc.Boards))
 	}
-	if _, ok := tt.Find("ページはまだありません。アートボード編集から追加できます。"); !ok {
+	if _, ok := tt.Find(locales.PagesEmpty()); !ok {
 		t.Error("the list does not say there are none")
 	}
 }

@@ -57,6 +57,10 @@ git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c8
 
 ## 設計
 
+- **言語**: UI の文字列は `locales/en.json`（基準）と `locales/ja.json`。OS の優先言語で
+  選び、どちらでもない言語の人には英語を出す。文字列を足したら両方に書き、
+  `go tool mygo generate` で `locales/catalog_gen.go` を作り直す。英語で試すには
+  `go tool mygo dev -lang en`。
 - **データ**: ストロークはベクター（ワールド座標＋筆圧サンプル）。描画用の線分
   （Catmull-Rom で細分化）はそこから生成してキャッシュする（`doc.go`）。
 - **描画**（`shaders.go`、`render.go`）: ストロークの線分1本を1インスタンスとし、
