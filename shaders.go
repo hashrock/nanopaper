@@ -78,6 +78,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	ab := b - a
 	L := length(ab)
 	I := 0.0
+	flat := 1.0
 	if L < 0.0001 {
 		// A dot: a single stamp, as dense as a line's middle.
 		x := length(q-a) / rmin
@@ -96,6 +97,11 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			discard()
 		}
 		h := sqrt(rmax*rmax - perp*perp)
+		if kind < 0.5 || kind > 1.5 {
+			// A pencil's edge: what crosses less of the line would take
+			// less graphite, a soft dome; partly evened, the edge holds.
+			flat = pow(rmax/max(h, 0.2*rmax), 0.7)
+		}
 		s0 := max(0.0, tq-h)
 		s1 := min(L, tq+h)
 		if s1 <= s0 {
@@ -116,12 +122,12 @@ func Fragment(dst vec4, pos vec2) vec4 {
 				pr := mix(p0, p1, t)
 				dep = deposit(g, pr)
 				// Rounder pencil body: a little lighter toward its edge.
-				k *= 1.0 - 0.25*x*x
+				k *= 1.0 - 0.08*x*x
 			}
 			I += k * dep * ds / r
 		}
 	}
-	I *= flow
+	I *= flow * flat
 	if I <= 0.0 {
 		discard()
 	}
