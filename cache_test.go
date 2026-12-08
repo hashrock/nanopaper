@@ -50,7 +50,7 @@ func TestCacheIncremental(t *testing.T) {
 
 	// Erase across the view, then undo it.
 	a.tool.Set(int(ToolEraser))
-	tt.Drag(ui.Point{X: 50, Y: 50}, ui.Point{X: 350, Y: 250})
+	tt.Drag(ui.Point{X: 90, Y: 50}, ui.Point{X: 350, Y: 250})
 	erased := 0
 	for _, s := range a.doc.Strokes {
 		if s.deleted {

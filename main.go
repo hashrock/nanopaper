@@ -107,14 +107,6 @@ func newApp() *app {
 
 var (
 	paperColor = s.RGB(250, 248, 243)
-	toolbar    = s.Of(
-		s.Position(s.Absolute), s.Top(12), s.Left(12),
-		s.MaxWidth(s.Percent(94)), s.Wrap(true),
-		s.Padding(6, 8), s.Gap(8), s.Align(s.Center),
-		s.Background(s.Palette.Surface), s.Radius(12),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 12, Color: s.RGBA(0, 0, 0, 0.15)}),
-	)
-	muted = s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
 )
 
 func (a *app) layout() {
@@ -166,29 +158,7 @@ func (a *app) layout() {
 				return false
 			})
 
-		ui.Row().Style(toolbar).Children(func() {
-			ui.Segmented(a.tool, "鉛筆", "ペン", "消しゴム", "選択").Label("Tool")
-			ui.Slider(a.size, 0.5, 24).Label("Size").Style(s.Width(120))
-			ui.Textf("%.1f", a.size).Style(muted, s.Width(28))
-			ui.Button("↶").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
-			ui.Button("↷").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
-			ui.Button(func() string { return a.zoomText.Get() }).OnClick(a.resetView)
-			ui.Button(func() string {
-				if t := a.exporting.Get(); t != "" {
-					return t
-				}
-				if a.hasSel.Get() {
-					return "選択を書き出し"
-				}
-				return "書き出し"
-			}).Disabled(func() bool { return a.exporting.Get() != "" }).OnClick(a.export)
-			ui.Button("選択を削除").Disabled(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
-			ui.Button("クリア").OnClick(func() {
-				a.clearSelection()
-				a.doc.Clear()
-				a.afterChange()
-			})
-		})
+		a.controls()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)

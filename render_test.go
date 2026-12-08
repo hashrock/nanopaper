@@ -17,11 +17,11 @@ func TestRender(t *testing.T) {
 	tt.SetScale(2)
 	pen := func(y float32, p0, p1 float32) {
 		tt.UsePointer(ui.PointerPen, p0)
-		tt.PressButton(ui.Point{X: 40, Y: y}, 0, 1)
+		tt.PressButton(ui.Point{X: 80, Y: y}, 0, 1)
 		for i := 1; i <= 40; i++ {
 			f := float32(i) / 40
 			tt.UsePointer(ui.PointerPen, p0+(p1-p0)*f)
-			tt.MoveTo(ui.Point{X: 40 + 560*f, Y: y + 25*float32(math.Sin(float64(f)*6))})
+			tt.MoveTo(ui.Point{X: 80 + 520*f, Y: y + 25*float32(math.Sin(float64(f)*6))})
 		}
 		tt.ReleaseButton(ui.Point{X: 600, Y: y}, 0)
 	}
