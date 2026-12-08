@@ -42,11 +42,14 @@ var UnitPx float
 
 ` + grainCode + `
 // deposit is how much graphite a pencil pressing at pr leaves where the
-// paper is g high: the peaks take it first, the valleys only under heavy
-// pressure, and a little reaches everywhere so layers slowly fill the tooth.
+// paper is g high: the peaks take it first and the valleys more as the
+// pressure grows, but even the hardest press leaves the deepest of them
+// lighter, so the tooth always shows. A little reaches everywhere, so
+// layers slowly fill it.
 func deposit(g float, pr float) float {
-	th := 0.85 - 0.95*pr
-	return max(smoothstep(th-0.3, th+0.3, g), 0.08) * (0.35 + 0.65*pr)
+	th := 0.62 - 0.4*pr
+	floor := 0.06 + 0.3*pr*pr
+	return mix(floor, 1.0, smoothstep(th-0.25, th+0.25, g)) * (0.35 + 0.65*pr)
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -111,8 +114,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			if kind < 0.5 {
 				pr := mix(p0, p1, t)
 				dep = deposit(g, pr)
-				// Rounder pencil body: lighter toward its edge.
-				k *= 1.0 - 0.45*x*x
+				// Rounder pencil body: a little lighter toward its edge.
+				k *= 1.0 - 0.25*x*x
 			}
 			I += k * dep * ds / r
 		}

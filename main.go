@@ -62,6 +62,24 @@ type app struct {
 	// iPad: the Apple Pencil's samples come from the native module.
 	tracker  pencil.Tracker
 	watching io.Closer
+
+	perf *perfRun // HASHPAPER_PERF: measuring frames
+
+	// smooth filters the live stroke's samples; sampleT is the time of the
+	// sample being handled, in seconds, where the input tells it (the
+	// pencil), else 0 for now.
+	smooth  smoother
+	sampleT float64
+}
+
+var start = time.Now()
+
+// now is the time of the sample being handled, in seconds.
+func (a *app) now() float64 {
+	if a.sampleT > 0 {
+		return a.sampleT
+	}
+	return time.Since(start).Seconds()
 }
 
 func newApp() *app {
@@ -201,6 +219,9 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		c.Circle(r.X+a.eraserAt.X, r.Y+a.eraserAt.Y, a.eraserRadius())
 		p.StrokePath(&c, 1, s.RGBA(0, 0, 0, 0.5))
 	}
+	if a.perf != nil {
+		a.perf.tick(a, p)
+	}
 }
 
 // eraserRadius is the eraser's radius in DIPs.
@@ -281,6 +302,7 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 	if tool == ToolInk {
 		st.Brush, st.Color, st.Flow = BrushInk, [3]float32{0.05, 0.05, 0.08}, 8
 	}
+	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	st.Pts = append(st.Pts, Point{x, y, pressure})
 	st.build()
@@ -300,6 +322,13 @@ func (a *app) move(pt ui.Point, pressure float32) {
 	if a.cur == nil {
 		return
 	}
+	a.addSample(a.smooth.next(pt, a.now()), pressure)
+	a.canvas.Repaint()
+}
+
+// addSample adds a (filtered) sample at pt, in the canvas's DIPs, to the
+// live stroke.
+func (a *app) addSample(pt ui.Point, pressure float32) {
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	last := a.cur.Pts[len(a.cur.Pts)-1]
 	// Drop samples closer than a third of a DIP: they only add segments.
@@ -309,7 +338,6 @@ func (a *app) move(pt ui.Point, pressure float32) {
 		a.cur.Pts = append(a.cur.Pts, Point{x, y, pressure})
 	}
 	a.cur.build()
-	a.canvas.Repaint()
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
@@ -321,6 +349,10 @@ func (a *app) end(pt ui.Point, canceled bool) {
 	}
 	if a.cur == nil {
 		return
+	}
+	if !canceled && len(a.cur.Pts) > 1 {
+		// The filter lags a little: end where the pen left the paper.
+		a.addSample(pt, a.cur.Pts[len(a.cur.Pts)-1].Pressure)
 	}
 	st := a.cur
 	a.cur = nil
@@ -475,6 +507,7 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			}
 			continue
 		}
+		a.sampleT = sm.Time
 		switch sm.Phase {
 		case pencil.Began:
 			a.begin(pt, pr)
@@ -486,13 +519,16 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			a.end(pt, true)
 		}
 	}
+	a.sampleT = 0
 	a.canvas.Repaint()
 }
 
 func main() {
 	a := newApp()
 	mygo.App.WhenReady(func() {
-		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+		if n := perfCount(); n > 0 {
+			a.doc, a.perf = sketchDoc(n), &perfRun{}
+		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			path := filepath.Join(dir, "drawing.gob")
 			if d, v, ok := load(path); ok {
 				a.doc = d
@@ -503,7 +539,9 @@ func main() {
 			}
 			a.saver = newSaver(path)
 		}
-		a.startPencil()
+		if a.perf == nil {
+			a.startPencil()
+		}
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:     "hashpaper",
 			Width:     1200,
