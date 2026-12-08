@@ -22,8 +22,10 @@ final class PencilTracker: Tracker {
     // The recognizers added, by window: the pencil's and the fingers' taps.
     private var pencils: [ObjectIdentifier: PencilObserver] = [:]
     private var taps: [ObjectIdentifier: TapObserver] = [:]
+    private var fingers: [ObjectIdentifier: FingerObserver] = [:]
     private var sink: (@Sendable ([Sample]) -> Void)?
     private var tapSink: (@Sendable (Int) -> Void)?
+    private var fingerSink: (@Sendable ([Finger]) -> Void)?
     private var observers: [NSObjectProtocol] = []
 
     func watch(f: @escaping @Sendable ([Sample]) -> Void) -> any Closer {
@@ -56,6 +58,21 @@ final class PencilTracker: Tracker {
         }
     }
 
+    func watchFingers(f: @escaping @Sendable ([Finger]) -> Void) -> any Closer {
+        fingerSink = f
+        attachAll()
+        return NativeCloser { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.fingerSink = nil
+                    for (_, r) in self.fingers { r.view?.removeGestureRecognizer(r) }
+                    self.fingers.removeAll()
+                }
+            }
+        }
+    }
+
     private func attachAll() {
         if observers.isEmpty {
             // Windows made later (a scene connecting, a window becoming key).
@@ -80,6 +97,11 @@ final class PencilTracker: Tracker {
                     let r = TapObserver(window: w, sink: tapSink)
                     w.addGestureRecognizer(r)
                     taps[key] = r
+                }
+                if let fingerSink, fingers[key] == nil {
+                    let r = FingerObserver(window: w, sink: fingerSink)
+                    w.addGestureRecognizer(r)
+                    fingers[key] = r
                 }
             }
         }
@@ -161,6 +183,75 @@ final class TapObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
     override func reset() {
         super.reset()
         down = 0
+    }
+}
+
+/// FingerObserver tells where the fingers on the screen are each time one
+/// goes down, moves or lifts. It never recognizes, so the fingers still
+/// reach the views under it.
+final class FingerObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private weak var window: UIWindow?
+    private let sink: @Sendable ([Finger]) -> Void
+    // The fingers down, by touch, in the order they went down.
+    private var down: [(touch: UITouch, id: Int)] = []
+    private var nextID = 1
+
+    init(window: UIWindow, sink: @escaping @Sendable ([Finger]) -> Void) {
+        self.window = window
+        self.sink = sink
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        requiresExclusiveTouchType = false
+        delegate = self
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { false }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool { false }
+
+    private func send() {
+        sink(down.map { d in
+            // In the view the touch landed in, as the pencil's samples.
+            let p = d.touch.location(in: d.touch.view ?? window)
+            return Finger(id: d.id, x: Double(p.x), y: Double(p.y))
+        })
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches {
+            down.append((t, nextID))
+            nextID += 1
+        }
+        send()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        send()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        lift(touches)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        lift(touches)
+    }
+
+    private func lift(_ touches: Set<UITouch>) {
+        down.removeAll { touches.contains($0.touch) }
+        send()
+        if down.isEmpty {
+            // Back to .possible for the next touches, never having recognized.
+            state = .failed
+        }
+    }
+
+    override func reset() {
+        super.reset()
+        down.removeAll()
     }
 }
 

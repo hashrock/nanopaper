@@ -96,6 +96,11 @@ type app struct {
 	tracker  pencil.Tracker
 	watching io.Closer
 	tapping  io.Closer
+	fingerW  io.Closer
+	// Two fingers on iPad (gesture.go), once a finger went down on the
+	// canvas.
+	two            twoFingers
+	fingerOnCanvas bool
 	// touchView is the view as a finger last touched, which a tap of
 	// fingers puts back.
 	touchView *View
@@ -309,6 +314,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			if ev.Pointer == ui.PointerTouch {
 				v := a.view
 				a.touchView = &v
+				a.fingerOnCanvas = true
 			}
 			// Fingers pan (the Apple Pencil draws); so do the middle button
 			// and Space held.
@@ -327,6 +333,10 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			return
 		}
 		if a.tracker != nil && ev.Pointer != ui.PointerTouch {
+			return
+		}
+		if ev.Pointer == ui.PointerTouch {
+			// A finger that does not pan (two pinching) draws nothing.
 			return
 		}
 		a.move(pt, a.pressureOf(ev))
@@ -555,6 +565,10 @@ func (a *app) scroll(ev ui.ScrollEvent) bool {
 }
 
 func (a *app) pinch(pn ui.Pinch) {
+	if a.tracker != nil {
+		// iPad: the fingers move the view (gesture.go).
+		return
+	}
 	now := time.Now()
 	// Two fingers moving together pan too (on a touchscreen; a touchpad's
 	// pinch stays where the pointer is).
@@ -577,6 +591,7 @@ func (a *app) startPencil() {
 	a.tracker = t
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
+	a.fingerW = t.WatchFingers(a.fingers)
 }
 
 // fingerTap is fingers tapping together: two undo, three redo, as in

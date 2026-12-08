@@ -38,6 +38,14 @@ type Sample struct {
 	Predicted bool
 }
 
+// Finger is a finger on the screen.
+type Finger struct {
+	// ID tells the finger from the others while it stays down.
+	ID int
+	// X and Y are in the window's DIPs, as a Sample's.
+	X, Y float64
+}
+
 // Tracker watches the pencil.
 //
 //mygo:native
@@ -50,4 +58,9 @@ type Tracker interface {
 	// two or more, put down and lifted soon, without moving. The fingers
 	// still reach MyGo's view as they would.
 	WatchTaps(f func(fingers int)) io.Closer
+	// WatchFingers calls f with the fingers on the screen each time one
+	// goes down, moves or lifts: none once the last lifted. MyGo tells a
+	// pinch as steps, with the point between the fingers as one of them
+	// moved; f has both where they are.
+	WatchFingers(f func(fingers []Finger)) io.Closer
 }
