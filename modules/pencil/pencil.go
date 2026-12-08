@@ -46,6 +46,19 @@ type Finger struct {
 	X, Y float64
 }
 
+// PencilAction is what the user chose, in the system's settings, a
+// double tap on the pencil (Apple Pencil 2) or a squeeze (Apple Pencil
+// Pro) does.
+type PencilAction int
+
+const (
+	ActionIgnore       PencilAction = 0
+	ActionSwitchEraser PencilAction = 1 // between the eraser and the tool before
+	ActionSwitchPrev   PencilAction = 2 // between this tool and the one before
+	ActionShowPalette  PencilAction = 3 // the colors
+	ActionShowInk      PencilAction = 4 // the tool's size and such
+)
+
 // Tracker watches the pencil.
 //
 //mygo:native
@@ -63,4 +76,7 @@ type Tracker interface {
 	// pinch as steps, with the point between the fingers as one of them
 	// moved; f has both where they are.
 	WatchFingers(f func(fingers []Finger)) io.Closer
+	// WatchPencilTaps calls f with what the user chose a double tap on the
+	// pencil, or a squeeze, does, each time one happens.
+	WatchPencilTaps(f func(action PencilAction)) io.Closer
 }

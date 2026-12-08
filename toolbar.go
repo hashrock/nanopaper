@@ -93,7 +93,7 @@ func (a *app) controls(toolsRight bool) {
 	// A light theme, as the paper is, in the ink's color: the slider and
 	// the focus ring take it.
 	ui.Current().SetTheme(ui.LightTheme().WithAccent(ink))
-	sizeOpen := ui.NewSignal(false)
+	sizeOpen := a.sizeOpen
 
 	// The tools, top to bottom; the size; undo and redo.
 	railAt, actionsAt, sizeSide, pagesSide := s.Left(14), s.Right(14), ui.SideRight, ui.SideBottom

@@ -26,6 +26,8 @@ final class PencilTracker: Tracker {
     private var sink: (@Sendable ([Sample]) -> Void)?
     private var tapSink: (@Sendable (Int) -> Void)?
     private var fingerSink: (@Sendable ([Finger]) -> Void)?
+    private var pencilTaps: [ObjectIdentifier: PencilTapObserver] = [:]
+    private var pencilTapSink: (@Sendable (PencilAction) -> Void)?
     private var observers: [NSObjectProtocol] = []
 
     func watch(f: @escaping @Sendable ([Sample]) -> Void) -> any Closer {
@@ -73,6 +75,21 @@ final class PencilTracker: Tracker {
         }
     }
 
+    func watchPencilTaps(f: @escaping @Sendable (PencilAction) -> Void) -> any Closer {
+        pencilTapSink = f
+        attachAll()
+        return NativeCloser { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pencilTapSink = nil
+                    for (_, o) in self.pencilTaps { o.detach() }
+                    self.pencilTaps.removeAll()
+                }
+            }
+        }
+    }
+
     private func attachAll() {
         if observers.isEmpty {
             // Windows made later (a scene connecting, a window becoming key).
@@ -98,12 +115,63 @@ final class PencilTracker: Tracker {
                     w.addGestureRecognizer(r)
                     taps[key] = r
                 }
+                if let pencilTapSink, pencilTaps[key] == nil {
+                    pencilTaps[key] = PencilTapObserver(window: w, sink: pencilTapSink)
+                }
                 if let fingerSink, fingers[key] == nil {
                     let r = FingerObserver(window: w, sink: fingerSink)
                     w.addGestureRecognizer(r)
                     fingers[key] = r
                 }
             }
+        }
+    }
+}
+
+/// PencilTapObserver tells a double tap on Apple Pencil 2, or a squeeze of
+/// Apple Pencil Pro, as the action the user chose for it in Settings.
+@MainActor
+final class PencilTapObserver: NSObject, UIPencilInteractionDelegate {
+    private let interaction = UIPencilInteraction()
+    private weak var window: UIWindow?
+    private let sink: @Sendable (PencilAction) -> Void
+
+    init(window: UIWindow, sink: @escaping @Sendable (PencilAction) -> Void) {
+        self.window = window
+        self.sink = sink
+        super.init()
+        interaction.delegate = self
+        window.addInteraction(interaction)
+    }
+
+    func detach() { window?.removeInteraction(interaction) }
+
+    private static func action(_ a: UIPencilPreferredAction) -> PencilAction {
+        switch a {
+        case .switchEraser: return .actionSwitchEraser
+        case .switchPrevious: return .actionSwitchPrev
+        case .showColorPalette: return .actionShowPalette
+        default:
+            if #available(iOS 16.0, *), a == .showInkAttributes { return .actionShowInk }
+            return .actionIgnore
+        }
+    }
+
+    // Before iPadOS 17.5.
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        if #available(iOS 17.5, *) { return }
+        sink(Self.action(UIPencilInteraction.preferredTapAction))
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        sink(Self.action(UIPencilInteraction.preferredTapAction))
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        if squeeze.phase == .ended {
+            sink(Self.action(UIPencilInteraction.preferredSqueezeAction))
         }
     }
 }

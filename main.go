@@ -95,7 +95,12 @@ type app struct {
 	tracker  pencil.Tracker
 	watching io.Closer
 	tapping  io.Closer
-	fingerW  io.Closer
+	penTaps  io.Closer
+	// prevTool is the tool before this one, which a double tap on the
+	// pencil goes back to; lastTool the one shown, to tell it.
+	prevTool, lastTool Tool
+	sizeOpen           *ui.Signal[bool]
+	fingerW            io.Closer
 	// Two fingers on iPad (gesture.go), once a finger went down on the
 	// canvas.
 	// pencilSmooth: the pencil draws without the paper's grain (1) or
@@ -158,6 +163,7 @@ func newApp() *app {
 		zoomText:     ui.NewSignal("100%"),
 		pencilSmooth: ui.NewSignal(0),
 		docName:      ui.NewSignal(""),
+		sizeOpen:     ui.NewSignal(false),
 		galleryOpen:  ui.NewSignal(false),
 		drawingsVer:  ui.NewSignal(0),
 		renameOpen:   ui.NewSignal(false),
@@ -275,6 +281,12 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyBracketLeft, func() { a.size.Update(func(v float64) float64 { return max(0.5, v/1.25) }) })
 	ui.Shortcut(0, ui.KeyBracketRight, func() { a.size.Update(func(v float64) float64 { return min(24, v*1.25) }) })
 
+	// The tool before, for a double tap on the pencil.
+	ui.Effect(func() {
+		if t := Tool(a.tool.Get()); t != a.lastTool {
+			a.prevTool, a.lastTool = a.lastTool, t
+		}
+	})
 	ui.Effect(func() {
 		if Tool(a.tool.Get()) != ToolSelect && a.sel.any() {
 			a.clearSelection()
@@ -667,6 +679,31 @@ func (a *app) startPencil() {
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
 	a.fingerW = t.WatchFingers(a.fingers)
+	a.penTaps = t.WatchPencilTaps(a.pencilTap)
+}
+
+// pencilTap is a double tap on the pencil, or a squeeze: what the user
+// chose for it in the system's settings.
+func (a *app) pencilTap(act pencil.PencilAction) {
+	cur := Tool(a.tool.Peek())
+	switch act {
+	case pencil.ActionSwitchEraser:
+		if cur == ToolEraser {
+			back := a.prevTool
+			if back == ToolEraser {
+				back = ToolPencil
+			}
+			a.tool.Set(int(back))
+		} else {
+			a.tool.Set(int(ToolEraser))
+		}
+	case pencil.ActionSwitchPrev:
+		if a.prevTool != cur {
+			a.tool.Set(int(a.prevTool))
+		}
+	case pencil.ActionShowPalette, pencil.ActionShowInk:
+		a.sizeOpen.Set(!a.sizeOpen.Peek())
+	}
 }
 
 // fingerTap is fingers tapping together: two undo, three redo, as in
