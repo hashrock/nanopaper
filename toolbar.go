@@ -128,9 +128,15 @@ func (a *app) controls(toolsRight bool) {
 				}))
 			})
 		ui.Popover(size, sizeOpen, func(p ui.Element) {
-			p.Style(s.Padding(10, 12), s.Radius(10), s.Direction(s.Horizontal), s.Gap(10), s.Align(s.Center))
-			ui.Slider(a.size, 0.5, 24).Label("太さ").Style(s.Width(140))
-			ui.Textf("%.1f", a.size).Style(s.TextColor(inkSoft), s.FontSize(12), s.Width(26))
+			p.Style(s.Padding(10, 12), s.Radius(10), s.Gap(10))
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Slider(a.size, 0.5, 24).Label("太さ").Style(s.Width(140))
+				ui.Textf("%.1f", a.size).Style(s.TextColor(inkSoft), s.FontSize(12), s.Width(26))
+			})
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Text("鉛筆").Style(s.TextColor(inkSoft), s.FontSize(12))
+				ui.Segmented(a.pencilSmooth, "紙目あり", "なめらか").Label("鉛筆の質感")
+			})
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
 		ui.Box().Style(rule)
 		iconButton(iconUndo, "取り消す (⌘Z)").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)

@@ -10,6 +10,9 @@ type Brush uint8
 const (
 	BrushPencil Brush = 0
 	BrushInk    Brush = 1
+	// BrushPencilSmooth is a pencil without the paper's grain: as dark
+	// with the pressure, but even.
+	BrushPencilSmooth Brush = 2
 )
 
 // Point is an input sample in world coordinates.

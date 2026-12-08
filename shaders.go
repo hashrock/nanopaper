@@ -29,7 +29,7 @@ import "github.com/egoist/mygo/ui/shader"
 //	8-9   ox oy         world position of the quad's corner (for the grain)
 //	10-12 r g b         color, not premultiplied
 //	13    flow          density multiplier
-//	14    kind          0 pencil, 1 ink
+//	14    kind          0 pencil, 1 ink, 2 pencil without the grain
 //	15    unused
 var strokeShader = shader.MustCompile(strokeSrc)
 
@@ -83,7 +83,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		x := length(q-a) / rmin
 		k := 1.0 - smoothstep(1.0-soft, 1.0, x)
 		dep := 1.0
-		if kind < 0.5 {
+		if kind < 0.5 || kind > 1.5 {
 			dep = deposit(g, p0)
 		}
 		I = 2.0 * k * dep
@@ -111,7 +111,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			x := length(q-c) / r
 			k := 1.0 - smoothstep(1.0-soft, 1.0, x)
 			dep := 1.0
-			if kind < 0.5 {
+			if kind < 0.5 || kind > 1.5 {
+				// A pencil; without the grain, its height is the mean.
 				pr := mix(p0, p1, t)
 				dep = deposit(g, pr)
 				// Rounder pencil body: a little lighter toward its edge.

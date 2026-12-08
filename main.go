@@ -99,6 +99,9 @@ type app struct {
 	fingerW  io.Closer
 	// Two fingers on iPad (gesture.go), once a finger went down on the
 	// canvas.
+	// pencilSmooth: the pencil draws without the paper's grain (1) or
+	// with it (0).
+	pencilSmooth   *ui.Signal[int]
 	two            twoFingers
 	fingersDown    int
 	fingerOnCanvas bool
@@ -127,14 +130,15 @@ func (a *app) now() float64 {
 
 func newApp() *app {
 	a := &app{
-		doc:      &Document{},
-		view:     View{Zoom: 1},
-		tool:     ui.NewSignal(int(ToolPencil)),
-		size:     ui.NewSignal(3.0),
-		zoomText: ui.NewSignal("100%"),
-		canUndo:  ui.NewSignal(false),
-		canRedo:  ui.NewSignal(false),
-		hasSel:   ui.NewSignal(false),
+		doc:          &Document{},
+		view:         View{Zoom: 1},
+		tool:         ui.NewSignal(int(ToolPencil)),
+		size:         ui.NewSignal(3.0),
+		zoomText:     ui.NewSignal("100%"),
+		pencilSmooth: ui.NewSignal(0),
+		canUndo:      ui.NewSignal(false),
+		canRedo:      ui.NewSignal(false),
+		hasSel:       ui.NewSignal(false),
 
 		exporting: ui.NewSignal(""),
 
@@ -401,8 +405,11 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 	}
 	size := float32(a.size.Peek())
 	st := &Stroke{Size: size, Color: [3]float32{0.13, 0.13, 0.15}, Flow: 1.1}
-	if tool == ToolInk {
+	switch {
+	case tool == ToolInk:
 		st.Brush, st.Color, st.Flow = BrushInk, [3]float32{0.05, 0.05, 0.08}, 8
+	case a.pencilSmooth.Peek() == 1:
+		st.Brush = BrushPencilSmooth
 	}
 	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)

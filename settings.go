@@ -23,6 +23,8 @@ type settings struct {
 	ExportSize int `json:"exportSize,omitempty"`
 	// PageFlow is where a page added puts the next: of pageFlows.
 	PageFlow int `json:"pageFlow"`
+	// PencilSmooth draws the pencil without the paper's grain.
+	PencilSmooth bool `json:"pencilSmooth,omitempty"`
 }
 
 func loadSettings(dir string) settings {
@@ -53,6 +55,8 @@ func (a *app) settingsNow() settings {
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
 		PageFlow:   a.pageFlow.Peek(),
+
+		PencilSmooth: a.pencilSmooth.Peek() == 1,
 	}
 }
 
@@ -69,6 +73,11 @@ func (a *app) applySettings(st settings) {
 	if st.PageFlow >= 0 && st.PageFlow < len(pageFlows) {
 		a.pageFlow.Set(st.PageFlow)
 	}
+	smooth := 0
+	if st.PencilSmooth {
+		smooth = 1
+	}
+	a.pencilSmooth.Set(smooth)
 }
 
 var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24))
@@ -100,6 +109,7 @@ func (a *app) settingsDialog() {
 		a.toolSide.Get()
 		a.exportSize.Get()
 		a.pageFlow.Get()
+		a.pencilSmooth.Get()
 		if a.dataDir != "" {
 			saveSettings(a.dataDir, a.settingsNow())
 		}
