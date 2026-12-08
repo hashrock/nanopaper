@@ -128,7 +128,7 @@ func TestSelectSavedAndDrawn(t *testing.T) {
 	a, tt := selectFixture(t)
 	dir := t.TempDir()
 	a.saver = &saver{dir: dir}
-	a.saver.Compact(slices.Clone(a.doc.Strokes))
+	a.saver.Compact(slices.Clone(a.doc.Strokes), nil)
 	drag(tt, ui.Point{X: 80, Y: 180}, ui.Point{X: 300, Y: 180}, ui.Point{X: 300, Y: 290}, ui.Point{X: 80, Y: 290})
 
 	// Midway through a drag: the strokes show moving, not at their place.

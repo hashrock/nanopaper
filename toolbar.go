@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"fmt"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -30,6 +31,16 @@ var (
 	trashSVG []byte
 	//go:embed icons/ellipsis.svg
 	moreSVG []byte
+	//go:embed icons/crop.svg
+	cropSVG []byte
+	//go:embed icons/book-open.svg
+	pagesSVG []byte
+	//go:embed icons/chevron-up.svg
+	upSVG []byte
+	//go:embed icons/chevron-down.svg
+	downSVG []byte
+	//go:embed icons/x.svg
+	xSVG []byte
 
 	iconPencil   = ui.MustParseSVG(pencilSVG)
 	iconPen      = ui.MustParseSVG(penSVG)
@@ -40,6 +51,11 @@ var (
 	iconDownload = ui.MustParseSVG(downloadSVG)
 	iconTrash    = ui.MustParseSVG(trashSVG)
 	iconMore     = ui.MustParseSVG(moreSVG)
+	iconCrop     = ui.MustParseSVG(cropSVG)
+	iconPages    = ui.MustParseSVG(pagesSVG)
+	iconUp       = ui.MustParseSVG(upSVG)
+	iconDown     = ui.MustParseSVG(downSVG)
+	iconX        = ui.MustParseSVG(xSVG)
 )
 
 var (
@@ -80,10 +96,11 @@ func (a *app) controls(toolsRight bool) {
 	sizeOpen := ui.NewSignal(false)
 
 	// The tools, top to bottom; the size; undo and redo.
-	railAt, actionsAt, sizeSide := s.Left(14), s.Right(14), ui.SideRight
+	railAt, actionsAt, sizeSide, pagesSide := s.Left(14), s.Right(14), ui.SideRight, ui.SideBottom
 	if toolsRight {
 		railAt, actionsAt, sizeSide = s.Right(14), s.Left(14), ui.SideLeft
 	}
+	pagesOpen := ui.NewSignal(false)
 	ui.Column().Style(panel, s.Top(14), railAt).Children(func() {
 		for _, t := range []struct {
 			tool Tool
@@ -126,15 +143,35 @@ func (a *app) controls(toolsRight bool) {
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
 		iconButton(iconTrash, "選択を削除 (Delete)").Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
-		iconButton(iconDownload, "PNG で書き出し (⌘E)").
-			Tooltip(func() string {
-				if a.hasSel.Get() {
-					return "選択を PNG で書き出し (⌘E)"
-				}
-				return "PNG で書き出し (⌘E)"
-			}).
+		iconButton(iconCrop, "枠で切り抜く (F)").Checked(a.framing).OnClick(func() {
+			if a.framing.Peek() {
+				a.stopFraming()
+			} else {
+				a.startFraming()
+			}
+		})
+		pages := iconButton(iconPages, "ページ").Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
+		a.pagesPanel(pages, pagesOpen, pagesSide)
+		iconButton(iconDownload, "PNG で書き出し").
 			Disabled(func() bool { return a.exporting.Get() != "" }).
-			OnClick(a.export)
+			Tooltip(func() string {
+				if t := a.exporting.Get(); t != "" {
+					return t
+				}
+				return "PNG で書き出し"
+			}).
+			Menu(func(m *ui.Menu) {
+				m.Item("画面を書き出し").OnClick(a.exportScreen)
+				if a.sel.any() {
+					m.Item("選択を書き出し").Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+				} else {
+					m.Item("絵全体を書き出し").Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+				}
+				m.Item("枠で切り抜いて書き出し…").OnClick(a.startFraming)
+				m.Separator()
+				m.Item(fmt.Sprintf("ページをすべて書き出し（%d枚）", len(a.doc.Boards))).
+					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
+			})
 		iconButton(iconMore, "その他").Menu(func(m *ui.Menu) {
 			m.Item("設定…").Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
 			m.Separator()

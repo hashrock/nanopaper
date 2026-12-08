@@ -78,6 +78,10 @@ func (a *app) selBox() (x0, y0, x1, y1 float32) {
 
 // selBegin starts a lasso, a move or a scale at pt.
 func (a *app) selBegin(pt ui.Point) {
+	if i := a.pageAt(pt); i >= 0 {
+		a.pageDragBegin(i, pt)
+		return
+	}
 	if a.sel.any() {
 		x0, y0, x1, y1 := a.selBox()
 		corners := [4][2]float32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}
@@ -102,6 +106,10 @@ func (a *app) selBegin(pt ui.Point) {
 }
 
 func (a *app) selMove(pt ui.Point) {
+	if a.pageDrag >= 0 {
+		a.pageDragMove(pt)
+		return
+	}
 	switch {
 	case a.sel.xf && a.sel.scaling:
 		// Uniform scale about the anchor: how far along the diagonal from

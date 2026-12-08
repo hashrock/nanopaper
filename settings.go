@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,6 +19,10 @@ type settings struct {
 	// ToolsRight puts the tools at the right edge and the actions at the
 	// left, for the left-handed.
 	ToolsRight bool `json:"toolsRight"`
+	// ExportSize is the longest side of an exported page, in pixels.
+	ExportSize int `json:"exportSize,omitempty"`
+	// PageFlow is where a page added puts the next: of pageFlows.
+	PageFlow int `json:"pageFlow"`
 }
 
 func loadSettings(dir string) settings {
@@ -44,7 +49,11 @@ func saveSettings(dir string, st settings) error {
 
 // settingsNow returns the settings the controls show.
 func (a *app) settingsNow() settings {
-	return settings{ToolsRight: a.toolSide.Peek() == 1}
+	return settings{
+		ToolsRight: a.toolSide.Peek() == 1,
+		ExportSize: exportSizes[a.exportSize.Peek()],
+		PageFlow:   a.pageFlow.Peek(),
+	}
 }
 
 // applySettings shows st.
@@ -54,6 +63,12 @@ func (a *app) applySettings(st settings) {
 		side = 1
 	}
 	a.toolSide.Set(side)
+	if i := slices.Index(exportSizes, st.ExportSize); i >= 0 {
+		a.exportSize.Set(i)
+	}
+	if st.PageFlow >= 0 && st.PageFlow < len(pageFlows) {
+		a.pageFlow.Set(st.PageFlow)
+	}
 }
 
 var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24))
@@ -61,11 +76,19 @@ var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Label("設定").Style(s.Width(340), s.Padding(20), s.Gap(16), s.Radius(14))
+		panel.Label("設定").Style(s.Width(460), s.Padding(20), s.Gap(16), s.Radius(14))
 		ui.Text("設定").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		ui.Box().Style(settingRow).Children(func() {
 			ui.Text("ツールバーの位置").Style(s.TextColor(ink))
 			ui.Segmented(a.toolSide, "左", "右").Label("ツールバーの位置")
+		})
+		ui.Box().Style(settingRow).Children(func() {
+			ui.Text("ページの書き出し（長辺 px）").Style(s.TextColor(ink))
+			ui.Segmented(a.exportSize, "1024", "2048", "4096").Label("ページの書き出しサイズ")
+		})
+		ui.Box().Style(settingRow).Children(func() {
+			ui.Text("次のページ").Style(s.TextColor(ink))
+			ui.Segmented(a.pageFlow, pageFlows...).Label("次のページの位置")
 		})
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
 			ui.Button("閉じる").OnClick(func() { a.settingsOpen.Set(false) })
@@ -75,6 +98,8 @@ func (a *app) settingsDialog() {
 	// Saved as they change, once the app has a folder to keep them in.
 	ui.Effect(func() {
 		a.toolSide.Get()
+		a.exportSize.Get()
+		a.pageFlow.Get()
 		if a.dataDir != "" {
 			saveSettings(a.dataDir, a.settingsNow())
 		}

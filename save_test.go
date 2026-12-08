@@ -52,7 +52,7 @@ func TestSaveLog(t *testing.T) {
 
 	// Compact, then append to the compacted log.
 	sv := &saver{dir: dir}
-	sv.Compact(d.Strokes)
+	sv.Compact(d.Strokes, nil)
 	sv.flush()
 	d.Add(&Stroke{Size: 1, Flow: 1, Pts: []Point{{1, 2, 0.5}}})
 	sv.Append(d.takeJournal(), view)
@@ -83,7 +83,7 @@ func TestSaveFromGob(t *testing.T) {
 		t.Fatalf("%d strokes, view %v, compact %v", len(d.Strokes), view, compact)
 	}
 	sv := &saver{dir: dir}
-	sv.Compact(d.Strokes)
+	sv.Compact(d.Strokes, nil)
 	sv.flush()
 	if _, err := os.Stat(filepath.Join(dir, oldGobName+".bak")); err != nil {
 		t.Error("the gob file is not kept aside")

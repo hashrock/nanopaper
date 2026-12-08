@@ -25,6 +25,7 @@ import (
 //	              n × (dx:varint dy:varint pressure:byte)
 //	erase   ('D') index:uvarint    the stroke at index is erased
 //	restore ('U') index:uvarint    ... brought back
+//	boards  ('A') n:uvarint n × (x y w h: 4×f32)   the pages from now on
 //
 // Positions are in 1/256 world units, each a delta from the one before
 // (the first from 0), pressure in 1/255; indexes count the strokes from
@@ -76,6 +77,32 @@ func appendDeletedRecord(b []byte, idx int, del bool) []byte {
 	return append(b, p[:n]...)
 }
 
+func appendBoardsRecord(b []byte, boards []Board) []byte {
+	p := binary.AppendUvarint(nil, uint64(len(boards)))
+	for _, bd := range boards {
+		for _, v := range [4]float32{bd.X, bd.Y, bd.W, bd.H} {
+			p = binary.LittleEndian.AppendUint32(p, math.Float32bits(v))
+		}
+	}
+	b = append(b, 'A')
+	b = binary.AppendUvarint(b, uint64(len(p)))
+	return append(b, p...)
+}
+
+func decodeBoards(p []byte) ([]Board, error) {
+	n, k := binary.Uvarint(p)
+	if k <= 0 || uint64(len(p)-k) != n*16 {
+		return nil, errors.New("bad boards record")
+	}
+	p = p[k:]
+	boards := make([]Board, n)
+	f32 := func(o int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(p[o:])) }
+	for i := range boards {
+		boards[i] = Board{f32(16 * i), f32(16*i + 4), f32(16*i + 8), f32(16*i + 12)}
+	}
+	return boards, nil
+}
+
 func decodeStroke(p []byte) (*Stroke, error) {
 	bad := errors.New("bad stroke record")
 	if len(p) < 21 {
@@ -108,12 +135,14 @@ func decodeStroke(p []byte) (*Stroke, error) {
 	return s, nil
 }
 
-// readLog reads a log: the strokes in it, erased or not, and whether it
-// erased any (which compacting would leave out).
-func readLog(data []byte) (strokes []*Stroke, erased bool, err error) {
+// readLog reads a log: the strokes in it, erased or not, the pages last
+// set, and whether it erased any or set the pages more than once (which
+// compacting would leave out).
+func readLog(data []byte) (strokes []*Stroke, boards []Board, stale bool, err error) {
 	if !bytes.HasPrefix(data, []byte(logMagic)) {
-		return nil, false, errors.New("not a drawing log")
+		return nil, nil, false, errors.New("not a drawing log")
 	}
+	nboards := 0
 	p := data[len(logMagic):]
 	for len(p) > 0 {
 		kind := p[0]
@@ -127,19 +156,27 @@ func readLog(data []byte) (strokes []*Stroke, erased bool, err error) {
 		case 'S':
 			s, err := decodeStroke(rec)
 			if err != nil {
-				return strokes, erased, err
+				return strokes, boards, stale, err
 			}
 			strokes = append(strokes, s)
 		case 'D', 'U':
 			i, k := binary.Uvarint(rec)
 			if k <= 0 || i >= uint64(len(strokes)) {
-				return strokes, erased, errors.New("bad erase record")
+				return strokes, boards, stale, errors.New("bad erase record")
 			}
 			strokes[i].deleted = kind == 'D'
-			erased = true
+			stale = true
+		case 'A':
+			b, err := decodeBoards(rec)
+			if err != nil {
+				return strokes, boards, stale, err
+			}
+			boards = b
+			nboards++
+			stale = stale || nboards > 1
 		}
 	}
-	return strokes, erased, nil
+	return strokes, boards, stale, nil
 }
 
 // load reads the drawing in dir: its log, or else the gob file of earlier
@@ -154,9 +191,7 @@ func load(dir string) (doc *Document, view [3]float32, compact bool) {
 	}
 	var strokes []*Stroke
 	if data, err := os.ReadFile(filepath.Join(dir, logName)); err == nil {
-		var erased bool
-		strokes, erased, _ = readLog(data)
-		compact = erased
+		strokes, doc.Boards, compact, _ = readLog(data)
 	} else if old, v, ok := loadGob(filepath.Join(dir, oldGobName)); ok {
 		strokes, compact = old, true
 		if view[2] == 0 {
@@ -177,13 +212,14 @@ func load(dir string) (doc *Document, view [3]float32, compact bool) {
 
 // saver writes the drawing's changes on a goroutine of its own.
 type saver struct {
-	dir  string
-	mu   sync.Mutex
-	recs []byte      // records to append
-	full []*Stroke   // to write the log anew with, first
-	view *[3]float32 // to write
-	f    *os.File    // the log, open to append
-	wake chan struct{}
+	dir    string
+	mu     sync.Mutex
+	recs   []byte      // records to append
+	full   []*Stroke   // to write the log anew with, first
+	boards []Board     // ... and its pages
+	view   *[3]float32 // to write
+	f      *os.File    // the log, open to append
+	wake   chan struct{}
 }
 
 func newSaver(dir string) *saver {
@@ -210,11 +246,11 @@ func (sv *saver) viewSame(v [3]float32) bool {
 	return sv.view != nil && *sv.view == v
 }
 
-// Compact writes the log anew with strokes, before the records appended
-// after.
-func (sv *saver) Compact(strokes []*Stroke) {
+// Compact writes the log anew with strokes and boards, before the records
+// appended after.
+func (sv *saver) Compact(strokes []*Stroke, boards []Board) {
 	sv.mu.Lock()
-	sv.full = strokes
+	sv.full, sv.boards = strokes, boards
 	sv.recs = nil
 	sv.mu.Unlock()
 	sv.kick()
@@ -238,7 +274,7 @@ func (sv *saver) loop() {
 // flush writes what is waiting.
 func (sv *saver) flush() {
 	sv.mu.Lock()
-	recs, full, view := sv.recs, sv.full, sv.view
+	recs, full, boards, view := sv.recs, sv.full, sv.boards, sv.view
 	sv.recs, sv.full = nil, nil
 	sv.mu.Unlock()
 	if err := os.MkdirAll(sv.dir, 0o755); err != nil {
@@ -250,7 +286,7 @@ func (sv *saver) flush() {
 			sv.f.Close()
 			sv.f = nil
 		}
-		if err := writeLog(path, full); err == nil {
+		if err := writeLog(path, full, boards); err == nil {
 			// The gob file of earlier versions is kept, out of the way.
 			old := filepath.Join(sv.dir, oldGobName)
 			if _, err := os.Stat(old); err == nil {
@@ -283,8 +319,8 @@ func (sv *saver) flush() {
 	}
 }
 
-// writeLog writes a log of strokes, in place of the one at path.
-func writeLog(path string, strokes []*Stroke) error {
+// writeLog writes a log of strokes and boards, in place of the one at path.
+func writeLog(path string, strokes []*Stroke, boards []Board) error {
 	return writeFileAtomic(path, func(w io.Writer) error {
 		bw := bufio.NewWriterSize(w, 1<<20)
 		bw.WriteString(logMagic)
@@ -292,6 +328,9 @@ func writeLog(path string, strokes []*Stroke) error {
 		for _, s := range strokes {
 			rec = appendStrokeRecord(rec[:0], s)
 			bw.Write(rec)
+		}
+		if len(boards) > 0 {
+			bw.Write(appendBoardsRecord(nil, boards))
 		}
 		return bw.Flush()
 	})

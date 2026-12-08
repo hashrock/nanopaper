@@ -54,6 +54,26 @@ type app struct {
 	// dataDir is where the drawing and the settings are kept, "" for none.
 	dataDir string
 
+	// Settings of exports: the longest side of a page (an index of
+	// exportSizes) and where the next page goes (of pageFlows).
+	exportSize *ui.Signal[int]
+	pageFlow   *ui.Signal[int]
+
+	// Framing: the guide shows, of frameRatios[frameRatio], frameW ×
+	// frameH world units.
+	framing        *ui.Signal[bool]
+	frameRatio     *ui.Signal[int]
+	frameW, frameH float32
+	// pageCount is how many pages there are, for the controls.
+	pageCount *ui.Signal[int]
+	// A page dragged by its tab: its index (-1 for none), where the
+	// pointer took it and where the page was.
+	pageDrag int
+	pageGrab ui.Point
+	pageFrom Board
+	// unitPx is the display's pixels per DIP, as the canvas last drew.
+	unitPx float32
+
 	// The stroke being drawn, in world coordinates.
 	cur *Stroke
 	// predicted is the tail of samples the pencil predicts, drawn with the
@@ -110,6 +130,12 @@ func newApp() *app {
 
 		toolSide:     ui.NewSignal(0),
 		settingsOpen: ui.NewSignal(false),
+		exportSize:   ui.NewSignal(1),
+		pageFlow:     ui.NewSignal(0),
+		framing:      ui.NewSignal(false),
+		frameRatio:   ui.NewSignal(0),
+		pageCount:    ui.NewSignal(0),
+		pageDrag:     -1,
 	}
 	return a
 }
@@ -152,6 +178,10 @@ func (a *app) layout() {
 						return true
 					}
 				case ui.KeyEscape:
+					if a.framing.Peek() {
+						a.stopFraming()
+						return true
+					}
 					if a.sel.any() {
 						a.clearSelection()
 						return true
@@ -171,6 +201,7 @@ func (a *app) layout() {
 			func() { a.controls(true) },
 			func() { a.controls(false) })
 		a.settingsDialog()
+		a.frameBar()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
@@ -182,6 +213,13 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
 	ui.Shortcut(0, ui.KeyV, func() { a.tool.Set(int(ToolSelect)) })
+	ui.Shortcut(0, ui.KeyF, func() {
+		if a.framing.Peek() {
+			a.stopFraming()
+		} else {
+			a.startFraming()
+		}
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyA, a.selectAll)
 	ui.Shortcut(ui.Cmd, ui.KeyE, a.export)
 	ui.Shortcut(0, ui.KeyBracketLeft, func() { a.size.Update(func(v float64) float64 { return max(0.5, v/1.25) }) })
@@ -209,6 +247,7 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 	// Keep the view on whole device pixels, so a pan moves the drawing of
 	// the strokes by whole pixels (cache.draw).
 	sc := p.Scale()
+	a.unitPx = sc
 	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
 	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
 	v := a.view
@@ -238,6 +277,7 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		a.live.flush(p, t)
 	}
 
+	a.paintBoards(p, r)
 	a.paintSelection(p, r)
 
 	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser {
@@ -375,6 +415,10 @@ func (a *app) addSample(pt ui.Point, pressure float32) {
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
+	if a.pageDrag >= 0 {
+		a.pageDragEnd(canceled)
+		return
+	}
 	if a.sel.xf || a.sel.lasso != nil {
 		a.selEnd(canceled)
 		return
@@ -432,6 +476,7 @@ func (a *app) eraseAlong(p0, p1 ui.Point) {
 }
 
 func (a *app) afterChange() {
+	a.pageCount.Set(len(a.doc.Boards))
 	a.canUndo.Set(len(a.doc.undo) > 0)
 	a.canRedo.Set(len(a.doc.redo) > 0)
 	a.canvas.Repaint()
@@ -568,13 +613,14 @@ func main() {
 			a.applySettings(loadSettings(dir))
 			d, v, compact := load(dir)
 			a.doc = d
+			a.pageCount.Set(len(d.Boards))
 			if v[2] > 0 {
 				a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
 				a.zoomText.Set(fmt.Sprintf("%.0f%%", v[2]*100))
 			}
 			a.saver = newSaver(dir)
 			if compact {
-				a.saver.Compact(slices.Clone(d.Strokes))
+				a.saver.Compact(slices.Clone(d.Strokes), d.Boards)
 			}
 		}
 		if a.perf == nil {

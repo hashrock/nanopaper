@@ -369,11 +369,20 @@ func distSeg(px, py, ax, ay, bx, by float32) float32 {
 type action struct {
 	added  []int
 	erased []int
+	// boards, when set, are the pages before and after.
+	boards *[2][]Board
 }
+
+// Board is a page: a rectangle of the drawing, in world units, exported
+// as a picture of its own. The pages are numbered in their order.
+type Board struct{ X, Y, W, H float32 }
+
+func (b Board) rect() Rect { return Rect{b.X, b.Y, b.X + b.W, b.Y + b.H} }
 
 // Document is the drawing: strokes in order, with undo history.
 type Document struct {
 	Strokes []*Stroke
+	Boards  []Board
 	undo    []action
 	redo    []action
 	// version changes whenever what is drawn changes, and dirty collects
@@ -466,6 +475,13 @@ func (d *Document) push(a action) {
 }
 
 func (d *Document) apply(a action, forward bool) {
+	if a.boards != nil {
+		if forward {
+			d.setBoards(a.boards[1])
+		} else {
+			d.setBoards(a.boards[0])
+		}
+	}
 	for _, i := range a.added {
 		d.setDeleted(d.Strokes[i], !forward)
 	}
@@ -494,6 +510,17 @@ func (d *Document) Redo() bool {
 	d.apply(a, true)
 	d.undo = append(d.undo, a)
 	return true
+}
+
+// SetBoards makes b the pages, undoably.
+func (d *Document) SetBoards(b []Board) {
+	d.push(action{boards: &[2][]Board{d.Boards, b}})
+	d.setBoards(b)
+}
+
+func (d *Document) setBoards(b []Board) {
+	d.Boards = b
+	d.journal = appendBoardsRecord(d.journal, b)
 }
 
 // Clear erases everything, undoably.
