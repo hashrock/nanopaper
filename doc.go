@@ -1,13 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/gob"
 	"math"
-	"os"
-	"path/filepath"
-	"sync"
-	"time"
 )
 
 // Brush is how a stroke is drawn.
@@ -57,13 +51,141 @@ type Stroke struct {
 	bounds  Rect
 	// segs holds 8 floats per segment: ax ay bx by r0 r1 p0 p1.
 	segs []float32
+	// lods are segs merged coarser and coarser for drawing far out
+	// (level), made as they are first needed.
+	lods [lodLevels][]float32
+	// live is kept while the stroke is drawn (grow).
+	live *liveBuild
+	// idx is where it is in Document.Strokes.
+	idx int
+	// unbuilt says segs are not made yet, and bounds hold every point the
+	// curve can pass (ensure): strokes loaded are built as they are first
+	// needed, mostly as they come into view.
+	unbuilt bool
+}
+
+// ensure builds a stroke loaded but not built yet.
+func (s *Stroke) ensure() {
+	if s.unbuilt {
+		s.unbuilt = false
+		s.build()
+	}
+}
+
+// roughBounds sets bounds to hold the stroke however it is built: its
+// samples grown by its widest radius and by how far a Catmull-Rom curve
+// can bulge out of them (a quarter of the longest step), for a stroke
+// not built yet.
+func (s *Stroke) roughBounds() {
+	b := emptyRect()
+	var step float32
+	for i, p := range s.Pts {
+		b.addCircle(p.X, p.Y, 0)
+		if i > 0 {
+			q := s.Pts[i-1]
+			step = max(step, abs32(p.X-q.X)+abs32(p.Y-q.Y))
+		}
+	}
+	m := s.Size + step/4 + 1
+	s.bounds = Rect{b.X0 - m, b.Y0 - m, b.X1 + m, b.Y1 + m}
+}
+
+// The levels of detail: level k merges segments to chords of at least
+// lodWorld·4^k world units.
+const (
+	lodLevels = 4
+	lodWorld  = 4
+)
+
+// level returns the stroke's segments merged as coarse as a view of px
+// device pixels per world unit allows: chords of at most maxPx pixels.
+func (s *Stroke) level(px, maxPx float32) []float32 {
+	s.ensure()
+	segs := s.segs
+	thr := float32(lodWorld)
+	for k := 0; k < lodLevels && thr*px <= maxPx; k++ {
+		if s.lods[k] == nil {
+			// Straying from the curve by at most thr/16: a sixteenth of
+			// maxPx where this level is used.
+			s.lods[k] = mergeSegs(segs, thr, thr/16)
+		}
+		segs = s.lods[k]
+		thr *= 4
+	}
+	return segs
+}
+
+// mergeSegs merges consecutive segments into chords at least min long
+// (but the last, and at corners), none straying from the points it
+// replaces by more than tol.
+func mergeSegs(src []float32, min, tol float32) []float32 {
+	out := make([]float32, 0, len(src)/4+8)
+	for i := 0; i+8 <= len(src); {
+		j, bx, by, r1, p1 := mergeRun(src, i, min*min, tol)
+		g := src[i : i+8]
+		out = append(out, g[0], g[1], bx, by, g[4], r1, g[6], p1)
+		i = j
+	}
+	return out
+}
+
+// mergeRun merges the segments from src[i:] while the chord is shorter
+// than √min2 and every point it passes stays within tol of it. It returns
+// where the next run starts and the chord's end, with its radius (the
+// widest of the run) and pressure.
+func mergeRun(src []float32, i int, min2, tol float32) (next int, bx, by, r1, p1 float32) {
+	ax, ay := src[i], src[i+1]
+	bx, by, r1, p1 = src[i+2], src[i+3], src[i+5], src[i+7]
+	j := i + 8
+	for (bx-ax)*(bx-ax)+(by-ay)*(by-ay) < min2 && j+8 <= len(src) {
+		h := src[j : j+8]
+		cx, cy := h[2], h[3]
+		// Every point the longer chord would pass: the ends of the
+		// segments from i to j.
+		dx, dy := cx-ax, cy-ay
+		l := float32(math.Sqrt(float64(dx*dx + dy*dy)))
+		ok := true
+		for k := i + 8; k <= j; k += 8 {
+			qx, qy := src[k], src[k+1]
+			var d float32
+			if l > 1e-6 {
+				d = abs32((qx-ax)*dy-(qy-ay)*dx) / l
+			} else {
+				d = float32(math.Hypot(float64(qx-ax), float64(qy-ay)))
+			}
+			if d > tol {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			break
+		}
+		bx, by, r1, p1 = cx, cy, max(r1, h[5]), h[7]
+		j += 8
+	}
+	return j, bx, by, r1, p1
 }
 
 // pressureCurve shapes raw pressure for a natural feel.
 func pressureCurve(p float32) float32 {
-	p = min(max(p, 0), 1)
-	return float32(math.Pow(float64(p), 0.85))
+	x := min(max(p, 0), 1) * (curveSteps - 1)
+	i := min(int(x), curveSteps-2)
+	f := x - float32(i)
+	return pressureTable[i] + (pressureTable[i+1]-pressureTable[i])*f
 }
+
+// pressureTable is p^0.85 at curveSteps pressures from 0 to 1, between
+// which pressureCurve interpolates: math.Pow for every sample of every
+// stroke is most of building them.
+const curveSteps = 257
+
+var pressureTable = func() (t [curveSteps]float32) {
+	for i := range t {
+		t[i] = float32(math.Pow(float64(i)/(curveSteps-1), 0.85))
+	}
+	return t
+}()
 
 func (s *Stroke) radiusAt(p float32) float32 {
 	switch s.Brush {
@@ -77,10 +199,55 @@ func (s *Stroke) radiusAt(p float32) float32 {
 // build derives the drawing segments from the samples: a Catmull-Rom curve
 // through them, subdivided so curves stay round at any zoom.
 func (s *Stroke) build() {
-	s.segs = s.segs[:0]
-	s.bounds = emptyRect()
+	s.live = nil
+	s.buildFrom(0)
+}
+
+// liveBuild is what a stroke being drawn keeps to build only its end anew
+// as samples arrive (grow): the end of each interval's segments in segs,
+// and the bounds of the segments up to it.
+type liveBuild struct {
+	ends   []int
+	bounds []Rect
+	n      int // samples at the last build
+}
+
+// grow builds the segments of a stroke being drawn after samples were
+// added or its last one changed: the intervals that reach its last three
+// samples, as the curve through each depends on the samples about it.
+func (s *Stroke) grow() {
+	if s.live == nil {
+		s.live = &liveBuild{}
+		s.buildFrom(0)
+		return
+	}
+	from := max(0, min(s.live.n, len(s.Pts))-3)
+	s.buildFrom(from)
+}
+
+// buildFrom builds the segments of intervals from the one starting at
+// sample from on, keeping those before.
+func (s *Stroke) buildFrom(from int) {
 	pts := s.Pts
 	n := len(pts)
+	lb := s.live
+	if n < 3 || lb == nil || from > len(lb.ends) {
+		from = 0
+	}
+	s.lods = [lodLevels][]float32{}
+	if from == 0 {
+		if s.segs == nil && lb == nil {
+			s.segs = make([]float32, 0, 8*s.countSegs())
+		}
+		s.segs = s.segs[:0]
+		s.bounds = emptyRect()
+	} else {
+		s.segs = s.segs[:lb.ends[from-1]]
+		s.bounds = lb.bounds[from-1]
+	}
+	if lb != nil {
+		lb.ends, lb.bounds, lb.n = lb.ends[:from], lb.bounds[:from], n
+	}
 	if n == 0 {
 		return
 	}
@@ -96,14 +263,9 @@ func (s *Stroke) build() {
 		return
 	}
 	at := func(i int) Point { return pts[min(max(i, 0), n-1)] }
-	for i := 0; i < n-1; i++ {
+	for i := from; i < n-1; i++ {
 		p0, p1, p2, p3 := at(i-1), at(i), at(i+1), at(i+2)
-		dx, dy := p2.X-p1.X, p2.Y-p1.Y
-		dist := float32(math.Hypot(float64(dx), float64(dy)))
-		// Subdivide by length relative to the stroke's size.
-		step := max(s.Size*0.6, 1.5)
-		k := int(math.Ceil(float64(dist / step)))
-		k = min(max(k, 1), 24)
+		k := s.subdivisions(p1, p2)
 		prev := p1
 		for j := 1; j <= k; j++ {
 			t := float32(j) / float32(k)
@@ -111,7 +273,53 @@ func (s *Stroke) build() {
 			emit(prev, cur)
 			prev = cur
 		}
+		if lb != nil {
+			lb.ends = append(lb.ends, len(s.segs))
+			lb.bounds = append(lb.bounds, s.bounds)
+		}
 	}
+}
+
+// subdivisions is how many segments the curve from a to b is cut into:
+// by its length relative to the stroke's size.
+func (s *Stroke) subdivisions(a, b Point) int {
+	step := max(s.Size*0.6, 1.5)
+	dist := float32(math.Hypot(float64(b.X-a.X), float64(b.Y-a.Y)))
+	k := int(math.Ceil(float64(dist / step)))
+	return min(max(k, 1), 24)
+}
+
+// countSegs is how many segments build makes.
+func (s *Stroke) countSegs() int {
+	if len(s.Pts) < 2 {
+		return len(s.Pts)
+	}
+	c := 0
+	for i := 1; i < len(s.Pts); i++ {
+		c += s.subdivisions(s.Pts[i-1], s.Pts[i])
+	}
+	return c
+}
+
+// withTail returns a copy of the stroke being drawn with extra samples at
+// its end (the predicted ones), built from its own segments.
+func (s *Stroke) withTail(extra []Point) *Stroke {
+	t := *s
+	t.Pts = append(append(make([]Point, 0, len(s.Pts)+len(extra)), s.Pts...), extra...)
+	from := len(s.Pts) - 3
+	if s.live == nil || from <= 0 || from > len(s.live.ends) {
+		t.segs, t.live = nil, nil
+		t.build()
+		return &t
+	}
+	t.segs = append([]float32(nil), s.segs[:s.live.ends[from-1]]...)
+	t.live = &liveBuild{
+		ends:   append([]int(nil), s.live.ends[:from]...),
+		bounds: append([]Rect(nil), s.live.bounds[:from]...),
+		n:      len(s.Pts),
+	}
+	t.buildFrom(from)
+	return &t
 }
 
 func catmull(p0, p1, p2, p3 Point, t float32) Point {
@@ -131,6 +339,7 @@ func (s *Stroke) hit(x, y, rad float32) bool {
 	if !s.bounds.Intersects(Rect{x - rad, y - rad, x + rad, y + rad}) {
 		return false
 	}
+	s.ensure()
 	for i := 0; i+8 <= len(s.segs); i += 8 {
 		g := s.segs[i : i+8]
 		r := max(g[4], g[5])
@@ -164,17 +373,61 @@ type Document struct {
 	Strokes []*Stroke
 	undo    []action
 	redo    []action
-	// version changes whenever what is drawn changes.
-	version int
+	// version changes whenever what is drawn changes, and dirty collects
+	// where (world bounds), until the drawing takes them (takeDirty);
+	// dirtyAll says everywhere.
+	version  int
+	dirty    []Rect
+	dirtyAll bool
+	// journal holds the changes not yet saved, as records of the saved
+	// log (save.go).
+	journal []byte
 }
 
-func (d *Document) changed() { d.version++ }
+// setDeleted erases s or brings it back.
+func (d *Document) setDeleted(s *Stroke, del bool) {
+	if s.deleted == del {
+		return
+	}
+	s.deleted = del
+	d.touch(s)
+	d.journal = appendDeletedRecord(d.journal, s.idx, del)
+}
+
+// takeJournal returns the changes since the last call, as log records.
+func (d *Document) takeJournal() []byte {
+	j := d.journal
+	d.journal = nil
+	return j
+}
+
+// touch tells that s was added, erased or brought back.
+func (d *Document) touch(s *Stroke) {
+	d.version++
+	if d.dirtyAll {
+		return
+	}
+	if len(d.dirty) >= 256 {
+		d.dirty, d.dirtyAll = nil, true
+		return
+	}
+	d.dirty = append(d.dirty, s.bounds)
+}
+
+// takeDirty returns where the drawing changed since the last call.
+func (d *Document) takeDirty() (rects []Rect, all bool) {
+	rects, all = d.dirty, d.dirtyAll
+	d.dirty, d.dirtyAll = nil, false
+	return rects, all
+}
 
 func (d *Document) Add(s *Stroke) {
 	s.build()
+	s.idx = len(d.Strokes)
 	d.Strokes = append(d.Strokes, s)
-	d.push(action{added: []int{len(d.Strokes) - 1}})
-	d.changed()
+	d.push(action{added: []int{s.idx}})
+	d.touch(s)
+	d.journal = appendStrokeRecord(d.journal, s)
 }
 
 // Erase removes the strokes in idx as one undoable action.
@@ -192,12 +445,11 @@ func (d *Document) push(a action) {
 
 func (d *Document) apply(a action, forward bool) {
 	for _, i := range a.added {
-		d.Strokes[i].deleted = !forward
+		d.setDeleted(d.Strokes[i], !forward)
 	}
 	for _, i := range a.erased {
-		d.Strokes[i].deleted = forward
+		d.setDeleted(d.Strokes[i], forward)
 	}
-	d.changed()
 }
 
 func (d *Document) Undo() bool {
@@ -228,110 +480,10 @@ func (d *Document) Clear() {
 	for i, s := range d.Strokes {
 		if !s.deleted {
 			idx = append(idx, i)
-			s.deleted = true
+			d.setDeleted(s, true)
 		}
 	}
-	if len(idx) > 0 {
-		d.Erase(idx)
-		d.changed()
-	}
+	d.Erase(idx)
 }
 
-// --- Saving -------------------------------------------------------------
-
-type savedStroke struct {
-	Brush Brush
-	Size  float32
-	Color [3]float32
-	Flow  float32
-	Pts   []Point
-}
-
-type savedDoc struct {
-	Version int
-	Strokes []savedStroke
-	View    [3]float32
-}
-
-// saver writes snapshots to disk on a goroutine, the latest one winning.
-type saver struct {
-	path string
-	mu   sync.Mutex
-	next *savedDoc
-	wake chan struct{}
-}
-
-func newSaver(path string) *saver {
-	sv := &saver{path: path, wake: make(chan struct{}, 1)}
-	go sv.loop()
-	return sv
-}
-
-// Snapshot captures the live strokes; their samples never change once
-// committed, so they are shared, not copied.
-func (d *Document) Snapshot(view [3]float32) *savedDoc {
-	out := &savedDoc{Version: 1, View: view}
-	for _, s := range d.Strokes {
-		if s.deleted {
-			continue
-		}
-		out.Strokes = append(out.Strokes, savedStroke{s.Brush, s.Size, s.Color, s.Flow, s.Pts})
-	}
-	return out
-}
-
-func (sv *saver) Save(doc *savedDoc) {
-	if sv == nil {
-		return
-	}
-	sv.mu.Lock()
-	sv.next = doc
-	sv.mu.Unlock()
-	select {
-	case sv.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (sv *saver) loop() {
-	for range sv.wake {
-		// Coalesce bursts of changes.
-		time.Sleep(500 * time.Millisecond)
-		sv.mu.Lock()
-		doc := sv.next
-		sv.next = nil
-		sv.mu.Unlock()
-		if doc == nil {
-			continue
-		}
-		var buf bytes.Buffer
-		if err := gob.NewEncoder(&buf).Encode(doc); err != nil {
-			continue
-		}
-		tmp := sv.path + ".tmp"
-		if err := os.MkdirAll(filepath.Dir(sv.path), 0o755); err != nil {
-			continue
-		}
-		if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err == nil {
-			os.Rename(tmp, sv.path)
-		}
-	}
-}
-
-func load(path string) (*Document, [3]float32, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, [3]float32{}, false
-	}
-	var sd savedDoc
-	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&sd); err != nil {
-		return nil, [3]float32{}, false
-	}
-	d := &Document{}
-	for _, ss := range sd.Strokes {
-		s := &Stroke{Brush: ss.Brush, Size: ss.Size, Color: ss.Color, Flow: ss.Flow, Pts: ss.Pts}
-		s.build()
-		d.Strokes = append(d.Strokes, s)
-	}
-	return d, sd.View, true
-}
+func abs32(v float32) float32 { return max(v, -v) }

@@ -5,7 +5,7 @@ import (
 	"io"
 	"log"
 	"math"
-	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -183,6 +183,11 @@ var (
 )
 
 func (a *app) paint(p *ui.Painter, r ui.Rect) {
+	// Keep the view on whole device pixels, so a pan moves the drawing of
+	// the strokes by whole pixels (cache.draw).
+	sc := p.Scale()
+	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
+	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
 	v := a.view
 	if p.Accelerated() {
 		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
@@ -203,11 +208,7 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		}
 		live := a.cur
 		if len(a.predicted) > 0 {
-			tmp := *live
-			tmp.Pts = append(append([]Point(nil), live.Pts...), a.predicted...)
-			tmp.segs = nil
-			tmp.build()
-			live = &tmp
+			live = live.withTail(a.predicted)
 		}
 		a.live.reset()
 		a.live.addStroke(live, t)
@@ -305,7 +306,7 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	st.Pts = append(st.Pts, Point{x, y, pressure})
-	st.build()
+	st.grow()
 	a.cur = st
 	a.canvas.Repaint()
 }
@@ -337,7 +338,7 @@ func (a *app) addSample(pt ui.Point, pressure float32) {
 	} else {
 		a.cur.Pts = append(a.cur.Pts, Point{x, y, pressure})
 	}
-	a.cur.build()
+	a.cur.grow()
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
@@ -373,16 +374,11 @@ func (a *app) eraseAt(pt ui.Point) {
 	}
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	rad := a.eraserRadius() / a.view.Zoom
-	hit := false
 	for i, st := range a.doc.Strokes {
 		if !st.deleted && st.hit(x, y, rad) {
-			st.deleted = true
+			a.doc.setDeleted(st, true)
 			a.erasing = append(a.erasing, i)
-			hit = true
 		}
-	}
-	if hit {
-		a.doc.changed()
 	}
 }
 
@@ -406,7 +402,7 @@ func (a *app) afterChange() {
 }
 
 func (a *app) save() {
-	a.saver.Save(a.doc.Snapshot([3]float32{a.view.TX, a.view.TY, a.view.Zoom}))
+	a.saver.Append(a.doc.takeJournal(), [3]float32{a.view.TX, a.view.TY, a.view.Zoom})
 }
 
 func (a *app) undo() {
@@ -529,15 +525,16 @@ func main() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
 		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
-			path := filepath.Join(dir, "drawing.gob")
-			if d, v, ok := load(path); ok {
-				a.doc = d
-				if v[2] > 0 {
-					a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
-					a.zoomText.Set(fmt.Sprintf("%.0f%%", v[2]*100))
-				}
+			d, v, compact := load(dir)
+			a.doc = d
+			if v[2] > 0 {
+				a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
+				a.zoomText.Set(fmt.Sprintf("%.0f%%", v[2]*100))
 			}
-			a.saver = newSaver(path)
+			a.saver = newSaver(dir)
+			if compact {
+				a.saver.Compact(slices.Clone(d.Strokes))
+			}
 		}
 		if a.perf == nil {
 			a.startPencil()

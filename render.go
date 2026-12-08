@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -63,21 +64,37 @@ var (
 
 // addStroke appends the instances of a stroke's visible segments.
 func (b *batch) addStroke(s *Stroke, t target) {
-	if len(s.segs) == 0 {
-		return
-	}
 	// Cull the whole stroke first.
 	wb := s.bounds
 	sb := Rect{wb.X0*t.zoom + t.ox, wb.Y0*t.zoom + t.oy, wb.X1*t.zoom + t.ox, wb.Y1*t.zoom + t.oy}
 	if !sb.Intersects(t.clip) {
 		return
 	}
+	s.ensure()
+	if len(s.segs) == 0 {
+		return
+	}
 	px := t.zoom * t.unitPx // device pixels per world unit
 	minR := 0.7 / px        // thinner than this, a line is widened and lightened
-	for i := 0; i+8 <= len(s.segs); i += 8 {
-		g := s.segs[i : i+8]
-		ax, ay, bx, by := g[0], g[1], g[2], g[3]
-		r0, r1 := g[4], g[5]
+	// Level of detail: segments shorter than lodPx device pixels merge
+	// into one instance with their neighbours, unless the chord would
+	// stray from them by more than a quarter pixel (at corners), so a
+	// drawing seen whole costs about as much as its outline on screen,
+	// not its samples.
+	const lodPx = 4
+	lod2 := sq(lodPx / px)
+	segs := s.level(px, lodPx)
+	n := len(segs) / 8
+	b.rects = slices.Grow(b.rects, n)
+	b.data = slices.Grow(b.data, n*stride)
+	inv := 1 / t.unitPx
+	brush := float32(s.Brush)
+	tol := 0.25 / px
+	for i := 0; i+8 <= len(segs); {
+		g := segs[i : i+8]
+		ax, ay, r0, p0 := g[0], g[1], g[4], g[6]
+		var bx, by, r1, p1 float32
+		i, bx, by, r1, p1 = mergeRun(segs, i, lod2, tol)
 		flow := s.Flow
 		if m := min(r0, r1); m < minR {
 			k := minR / max(m, 1e-6)
@@ -94,67 +111,233 @@ func (b *batch) addStroke(s *Stroke, t target) {
 		if x1 < t.clip.X0 || x0 > t.clip.X1 || y1 < t.clip.Y0 || y0 > t.clip.Y1 {
 			continue
 		}
-		x0 = floorTo(x0, t.unitPx) - 1/t.unitPx
-		y0 = floorTo(y0, t.unitPx) - 1/t.unitPx
-		x1 = ceilTo(x1, t.unitPx) + 1/t.unitPx
-		y1 = ceilTo(y1, t.unitPx) + 1/t.unitPx
+		x0 = (floor32(x0*t.unitPx) - 1) * inv
+		y0 = (floor32(y0*t.unitPx) - 1) * inv
+		x1 = (-floor32(-x1*t.unitPx) + 1) * inv
+		y1 = (-floor32(-y1*t.unitPx) + 1) * inv
 		wx, wy := (x0-t.ox)/t.zoom, (y0-t.oy)/t.zoom
 		b.rects = append(b.rects, ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
-		b.data = append(b.data,
-			ax-wx, ay-wy, bx-wx, by-wy,
-			r0, r1, g[6], g[7],
-			wx, wy,
-			s.Color[0], s.Color[1], s.Color[2],
-			flow, float32(s.Brush), 0,
-		)
+		k := len(b.data)
+		b.data = b.data[:k+stride]
+		d := b.data[k : k+stride : k+stride]
+		d[0], d[1], d[2], d[3] = ax-wx, ay-wy, bx-wx, by-wy
+		d[4], d[5], d[6], d[7] = r0, r1, p0, p1
+		d[8], d[9] = wx, wy
+		d[10], d[11], d[12] = s.Color[0], s.Color[1], s.Color[2]
+		d[13], d[14], d[15] = flow, brush, 0
 	}
 }
 
-func floorTo(v, scale float32) float32 { return float32(math.Floor(float64(v*scale))) / scale }
-func ceilTo(v, scale float32) float32  { return float32(math.Ceil(float64(v*scale))) / scale }
-
-// cache holds the committed strokes drawn for one view, in a canvas of the
-// element's pixels: while drawing, only the live stroke is drawn anew each
-// frame. Panning and zooming draw the committed strokes again (on the GPU,
-// one instanced draw per 65536 segments).
-type cache struct {
-	canvas  *ui.Canvas
-	w, h    int
-	view    View
-	version int
-	valid   bool
-	b       batch
+// floor32 is math.Floor for the float32s of a screen's coordinates.
+func floor32(v float32) float32 {
+	f := float32(int32(v))
+	if f > v {
+		f--
+	}
+	return f
 }
+
+// cache holds the committed strokes drawn in tiles of tileSize device
+// pixels, on a grid fixed to the world at the view's zoom: while drawing,
+// only the live stroke is drawn anew each frame. A pan draws only the
+// tiles it brings into view, a change only the tiles it touches, and a
+// zoom all of them (on the GPU, one instanced draw per 65536 segments, at
+// the level of detail the zoom needs).
+//
+// Each tile draws its strokes itself rather than copying another canvas:
+// a canvas is drawn again from what it was told to draw whenever its
+// renderer lacks its texture, so a canvas made from another one would
+// show that one as it is then, not as it was.
+type cache struct {
+	tiles   map[[2]int32]*tile
+	zoom    float32 // device pixels per world unit the tiles are drawn at
+	version int
+	frame   int
+	b       batch
+	free    []*ui.Canvas
+}
+
+type tile struct {
+	cv    *ui.Canvas
+	i, j  int32 // where in the grid
+	valid bool
+	seen  int // last frame it showed in
+	// strokes are the strokes over it, while it is drawn.
+	strokes []*Stroke
+}
+
+const tileSize = 512
 
 func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 	scale := p.Scale()
-	w, h := int(math.Ceil(float64(r.W*scale))), int(math.Ceil(float64(r.H*scale)))
-	if w <= 0 || h <= 0 {
-		return
+	z := v.Zoom * scale
+	if c.tiles == nil {
+		c.tiles = map[[2]int32]*tile{}
 	}
-	if c.canvas == nil || c.w != w || c.h != h {
-		c.canvas = ui.NewCanvas(w, h)
-		c.w, c.h = w, h
-		c.valid = false
+	c.frame++
+	if z != c.zoom {
+		c.invalidateAll()
+		c.zoom = z
 	}
-	if !c.valid || c.view != v || c.version != doc.version {
-		c.view, c.version, c.valid = v, doc.version, true
-		t := target{
-			zoom:   v.Zoom * scale,
-			ox:     v.TX * scale,
-			oy:     v.TY * scale,
-			unitPx: 1,
-			clip:   Rect{0, 0, float32(w), float32(h)},
+	if doc.version != c.version {
+		c.version = doc.version
+		rects, all := doc.takeDirty()
+		if all {
+			c.invalidateAll()
 		}
-		c.canvas.Draw(p, func(cp *ui.Painter) {
+		for _, wr := range rects {
+			c.invalidate(wr)
+		}
+	}
+	// World (0, 0) in the element's device pixels; whole pixels, as the
+	// view is kept on them.
+	ox := float32(math.Round(float64(v.TX * scale)))
+	oy := float32(math.Round(float64(v.TY * scale)))
+	w, h := r.W*scale, r.H*scale
+	i0, i1 := int32(floor32(-ox/tileSize)), int32(floor32((w-ox)/tileSize))
+	j0, j1 := int32(floor32(-oy/tileSize)), int32(floor32((h-oy)/tileSize))
+	visible := int(i1-i0+1) * int(j1-j0+1)
+	var stale []*tile
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			key := [2]int32{i, j}
+			tl := c.tiles[key]
+			if tl == nil {
+				tl = &tile{cv: c.canvas(), i: i, j: j}
+				c.tiles[key] = tl
+			}
+			tl.seen = c.frame
+			if !tl.valid {
+				stale = append(stale, tl)
+			}
+		}
+	}
+	if len(stale) > 0 {
+		c.drawTiles(p, stale, doc.Strokes, z)
+	}
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			tl := c.tiles[[2]int32{i, j}]
+			x := (ox + float32(i)*tileSize) / scale
+			y := (oy + float32(j)*tileSize) / scale
+			p.Image(tl.cv.Bitmap(), ui.Rect{X: r.X + x, Y: r.Y + y, W: tileSize / scale, H: tileSize / scale}, ui.FillBox)
+		}
+	}
+	// Keep the tiles about the view, for panning back; let the others go.
+	if len(c.tiles) > 3*visible {
+		for k, tl := range c.tiles {
+			if tl.seen != c.frame {
+				c.free = append(c.free, tl.cv)
+				delete(c.tiles, k)
+			}
+		}
+	}
+}
+
+// drawTiles draws the tiles stale at z device pixels per world unit:
+// one pass over the strokes sorts them into the tiles they cross, then
+// each tile draws its own.
+func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32) {
+	sortIntoTiles(stale, strokes, z)
+	for _, tl := range stale {
+		tl.valid = true
+		t := tl.target(z)
+		tl.cv.Draw(p, func(cp *ui.Painter) {
 			c.b.reset()
-			for _, s := range doc.Strokes {
-				if !s.deleted {
-					c.b.addStroke(s, t)
-				}
+			for _, s := range tl.strokes {
+				c.b.addStroke(s, t)
 			}
 			c.b.flush(cp, t)
 		})
+		clear(tl.strokes)
+		tl.strokes = tl.strokes[:0]
 	}
-	p.Image(c.canvas.Bitmap(), ui.Rect{X: r.X, Y: r.Y, W: float32(w) / scale, H: float32(h) / scale}, ui.FillBox)
+}
+
+// target is where a tile draws, at z device pixels per world unit.
+func (tl *tile) target(z float32) target {
+	return target{
+		zoom: z, ox: -float32(tl.i) * tileSize, oy: -float32(tl.j) * tileSize,
+		unitPx: 1, clip: Rect{0, 0, tileSize, tileSize},
+	}
+}
+
+// sortIntoTiles sets the strokes of each tile: those whose bounds cross it.
+func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
+	idx := make(map[[2]int32]*tile, len(tiles))
+	// The tiles' extent, in the grid, to pass over strokes far from all.
+	var gi0, gj0, gi1, gj1 int32 = math.MaxInt32, math.MaxInt32, math.MinInt32, math.MinInt32
+	for _, tl := range tiles {
+		idx[[2]int32{tl.i, tl.j}] = tl
+		tl.strokes = tl.strokes[:0]
+		gi0, gj0 = min(gi0, tl.i), min(gj0, tl.j)
+		gi1, gj1 = max(gi1, tl.i), max(gj1, tl.j)
+	}
+	k := z / tileSize
+	ext := Rect{float32(gi0) / k, float32(gj0) / k, float32(gi1+1) / k, float32(gj1+1) / k}
+	for _, s := range strokes {
+		if s.deleted || len(s.Pts) == 0 || !s.bounds.Intersects(ext) {
+			continue
+		}
+		s.ensure() // its bounds, exact
+		b := s.bounds
+		i0, i1 := int32(floor32(b.X0*k)), int32(floor32(b.X1*k))
+		j0, j1 := int32(floor32(b.Y0*k)), int32(floor32(b.Y1*k))
+		if int(i1-i0+1)*int(j1-j0+1) > len(tiles) {
+			for _, tl := range tiles {
+				if tl.i >= i0 && tl.i <= i1 && tl.j >= j0 && tl.j <= j1 {
+					tl.strokes = append(tl.strokes, s)
+				}
+			}
+			continue
+		}
+		for j := j0; j <= j1; j++ {
+			for i := i0; i <= i1; i++ {
+				if tl := idx[[2]int32{i, j}]; tl != nil {
+					tl.strokes = append(tl.strokes, s)
+				}
+			}
+		}
+	}
+}
+
+// canvas returns a tile's canvas, reusing one let go.
+func (c *cache) canvas() *ui.Canvas {
+	if n := len(c.free); n > 0 {
+		cv := c.free[n-1]
+		c.free = c.free[:n-1]
+		return cv
+	}
+	return ui.NewCanvas(tileSize, tileSize)
+}
+
+func (c *cache) invalidateAll() {
+	for _, tl := range c.tiles {
+		tl.valid = false
+	}
+}
+
+// invalidate marks the tiles over wr, in world units, to draw again.
+func (c *cache) invalidate(wr Rect) {
+	if c.zoom == 0 {
+		return
+	}
+	k := c.zoom / tileSize
+	i0, i1 := int32(floor32(wr.X0*k)), int32(floor32(wr.X1*k))
+	j0, j1 := int32(floor32(wr.Y0*k)), int32(floor32(wr.Y1*k))
+	if int64(i1-i0+1)*int64(j1-j0+1) > int64(len(c.tiles)) {
+		for key, tl := range c.tiles {
+			if key[0] >= i0 && key[0] <= i1 && key[1] >= j0 && key[1] <= j1 {
+				tl.valid = false
+			}
+		}
+		return
+	}
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			if tl := c.tiles[[2]int32{i, j}]; tl != nil {
+				tl.valid = false
+			}
+		}
+	}
 }
