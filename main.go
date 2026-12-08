@@ -4,7 +4,7 @@ import (
 	"io"
 	"log"
 	"math"
-	"slices"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -112,6 +112,24 @@ type app struct {
 	// (rotate.go); turnTo where a trackpad's turning has got to, unsnapped.
 	angle, turnTo float32
 
+	// The library of drawings (library.go) and the one shown; the
+	// gallery (gallery.go).
+	lib         library
+	current     string
+	docName     *ui.Signal[string]
+	galleryOpen *ui.Signal[bool]
+	drawings    []drawingInfo
+	drawingsVer *ui.Signal[int] // changes as drawings do
+	thumbs      map[string]*ui.Bitmap
+	thumbing    sync.WaitGroup // thumbnails being written
+	renameOpen  *ui.Signal[bool]
+	renameText  *ui.Signal[string]
+	renaming    string
+	deleteOpen  *ui.Signal[bool]
+	deleteName  *ui.Signal[string]
+	deleting    string
+	uictx       *ui.Context
+
 	perf *perfRun // HASHPAPER_PERF: measuring frames
 
 	// smooth filters the live stroke's samples; sampleT is the time of the
@@ -139,6 +157,13 @@ func newApp() *app {
 		size:         ui.NewSignal(3.0),
 		zoomText:     ui.NewSignal("100%"),
 		pencilSmooth: ui.NewSignal(0),
+		docName:      ui.NewSignal(""),
+		galleryOpen:  ui.NewSignal(false),
+		drawingsVer:  ui.NewSignal(0),
+		renameOpen:   ui.NewSignal(false),
+		renameText:   ui.NewSignal(""),
+		deleteOpen:   ui.NewSignal(false),
+		deleteName:   ui.NewSignal(""),
 		canUndo:      ui.NewSignal(false),
 		canRedo:      ui.NewSignal(false),
 		hasSel:       ui.NewSignal(false),
@@ -219,12 +244,20 @@ func (a *app) layout() {
 			func() { a.controls(false) })
 		a.settingsDialog()
 		a.frameBar()
+		a.uictx = ui.Current()
+		a.gallery()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ, a.redo)
 	ui.Shortcut(ui.Cmd, ui.KeyY, a.redo)
 	ui.Shortcut(ui.Cmd, ui.Key0, a.resetView)
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() {
+		if a.current != "" {
+			a.newDrawing()
+		}
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyO, a.showGallery)
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
 	ui.Shortcut(0, ui.KeyP, func() { a.tool.Set(int(ToolPencil)) })
 	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
@@ -694,18 +727,11 @@ func main() {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
 		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			a.dataDir = dir
-			a.applySettings(loadSettings(dir))
-			d, v, compact := load(dir)
-			a.doc = d
-			a.pageCount.Set(len(d.Boards))
-			if v[2] > 0 {
-				a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
-				a.showZoom()
-			}
-			a.saver = newSaver(dir)
-			if compact {
-				a.saver.Compact(slices.Clone(d.Strokes), d.Boards)
-			}
+			st := loadSettings(dir)
+			a.applySettings(st)
+			a.lib = library{dir: dir}
+			a.lib.migrate()
+			a.loadDrawing(a.startDrawing(st.Current))
 		}
 		if a.perf == nil {
 			a.startPencil()

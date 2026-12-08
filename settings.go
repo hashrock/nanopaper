@@ -25,6 +25,8 @@ type settings struct {
 	PageFlow int `json:"pageFlow"`
 	// PencilSmooth draws the pencil without the paper's grain.
 	PencilSmooth bool `json:"pencilSmooth,omitempty"`
+	// Current is the drawing open (library.go).
+	Current string `json:"current,omitempty"`
 }
 
 func loadSettings(dir string) settings {
@@ -57,6 +59,7 @@ func (a *app) settingsNow() settings {
 		PageFlow:   a.pageFlow.Peek(),
 
 		PencilSmooth: a.pencilSmooth.Peek() == 1,
+		Current:      a.current,
 	}
 }
 

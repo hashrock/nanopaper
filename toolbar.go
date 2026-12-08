@@ -145,6 +145,9 @@ func (a *app) controls(toolsRight bool) {
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
 	ui.Row().Style(panel, s.Top(14), actionsAt).Children(func() {
+		// The gallery, once the app has a library (not in tests).
+		iconButton(iconGrid, "絵の一覧 (⌘O)").Hidden(func() bool { return a.docName.Get() == "" }).
+			Tooltip(func() string { return "絵の一覧 (⌘O) — " + a.docName.Get() }).OnClick(a.showGallery)
 		ui.Button(func() string { return a.zoomText.Get() }).Label("100%・回転なしに戻す").Tooltip("100%・回転なしに戻す (⌘0)").
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
@@ -179,6 +182,17 @@ func (a *app) controls(toolsRight bool) {
 					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
 			})
 		iconButton(iconMore, "その他").Menu(func(m *ui.Menu) {
+			if a.current != "" {
+				m.Item("新規作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.newDrawing)
+				m.Item("開く…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.showGallery)
+				m.Item("名前を変更…").OnClick(func() {
+					a.renaming = a.current
+					a.renameText.Set(a.docName.Peek())
+					a.renameOpen.Set(true)
+				})
+				m.Item("複製").OnClick(func() { a.duplicateDrawing(a.current) })
+				m.Separator()
+			}
 			m.Item("設定…").Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
 			m.Separator()
 			m.Item("すべて消去").Danger().OnClick(func() {

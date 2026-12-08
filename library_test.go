@@ -1,0 +1,112 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// TestLibrary starts on a data folder holding one drawing as before the
+// library: it moves into the library and shows; a new drawing is empty,
+// and going back shows the first as it was. Renaming, copying and
+// deleting, the shown one last.
+func TestLibrary(t *testing.T) {
+	dir := t.TempDir()
+	old := []*Stroke{{Size: 3, Flow: 1.1, Pts: []Point{{10, 10, 0.5}, {90, 40, 0.5}}}}
+	if err := writeLog(filepath.Join(dir, logName), old, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp()
+	tt := ui.NewTester(a.layout, 900, 600)
+	a.dataDir = dir
+	a.lib = library{dir: dir}
+	if err := a.lib.migrate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, logName)); !os.IsNotExist(err) {
+		t.Error("the old log is still in the data folder")
+	}
+	a.loadDrawing(a.startDrawing(""))
+	tt.Frame()
+	first := a.current
+	if len(a.doc.Strokes) != 1 || a.docName.Peek() != "スケッチ" {
+		t.Fatalf("after moving: %d strokes, named %q", len(a.doc.Strokes), a.docName.Peek())
+	}
+
+	a.newDrawing()
+	tt.Frame()
+	second := a.current
+	if second == first || len(a.doc.Strokes) != 0 {
+		t.Fatalf("a new drawing %q with %d strokes", second, len(a.doc.Strokes))
+	}
+	a.doc.Add(&Stroke{Size: 3, Flow: 1.1, Pts: []Point{{0, 0, 0.5}, {50, 50, 0.5}}})
+	a.doc.Add(&Stroke{Size: 3, Flow: 1.1, Pts: []Point{{0, 50, 0.5}, {50, 0, 0.5}}})
+	a.afterChange()
+
+	a.openDrawing(first)
+	tt.Frame()
+	if len(a.doc.Strokes) != 1 {
+		t.Errorf("the first drawing has %d strokes", len(a.doc.Strokes))
+	}
+	a.openDrawing(second)
+	if len(a.doc.Strokes) != 2 {
+		t.Errorf("the second drawing has %d strokes", len(a.doc.Strokes))
+	}
+	if st := loadSettings(dir); st.Current != second {
+		t.Errorf("the settings keep %q open, not %q", st.Current, second)
+	}
+	a.thumbing.Wait()
+	if _, err := os.Stat(filepath.Join(a.lib.path(first), thumbName)); err != nil {
+		t.Errorf("no thumbnail of the first: %v", err)
+	}
+
+	a.renameDrawing(second, "ネーム 1")
+	if a.docName.Peek() != "ネーム 1" || a.lib.meta(second).Name != "ネーム 1" {
+		t.Error("renaming")
+	}
+	a.duplicateDrawing(second)
+	l := a.lib.list()
+	if len(l) != 3 {
+		t.Fatalf("%d drawings after copying", len(l))
+	}
+	var cp string
+	for _, d := range l {
+		if d.Name == "ネーム 1 のコピー" {
+			cp = d.ID
+		}
+	}
+	if cp == "" {
+		t.Fatalf("no copy among %+v", l)
+	}
+	if d, _, _ := load(a.lib.path(cp)); len(d.Strokes) != 2 {
+		t.Errorf("the copy has %d strokes", len(d.Strokes))
+	}
+
+	// Deleting the one shown shows the last changed of the others.
+	a.deleteDrawing(second)
+	if a.current == second || a.current == "" {
+		t.Errorf("showing %q after deleting it", a.current)
+	}
+	if len(a.lib.list()) != 2 {
+		t.Errorf("%d drawings after deleting", len(a.lib.list()))
+	}
+	if _, err := os.Stat(filepath.Join(dir, trashName, second)); err != nil {
+		t.Errorf("not in the trash: %v", err)
+	}
+	// The gallery lists them; New in it starts one and closes it.
+	a.showGallery()
+	tt.Frame()
+	if !a.galleryOpen.Peek() {
+		t.Fatal("the gallery is not open")
+	}
+	n := len(a.lib.list())
+	tt.Click("新規作成")
+	tt.Frame()
+	if a.galleryOpen.Peek() || len(a.lib.list()) != n+1 {
+		t.Errorf("after New in the gallery: open %v, %d drawings", a.galleryOpen.Peek(), len(a.lib.list()))
+	}
+	a.leaveDrawing()
+	a.thumbing.Wait()
+}

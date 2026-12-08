@@ -220,6 +220,9 @@ type saver struct {
 	view   *[3]float32 // to write
 	f      *os.File    // the log, open to append
 	wake   chan struct{}
+	// wmu is held while writing; closed once Close wrote the last.
+	wmu    sync.Mutex
+	closed bool
 }
 
 func newSaver(dir string) *saver {
@@ -271,8 +274,28 @@ func (sv *saver) loop() {
 	}
 }
 
+// Close writes what is waiting and closes the log: another drawing opens.
+func (sv *saver) Close() {
+	if sv == nil {
+		return
+	}
+	sv.flush()
+	sv.wmu.Lock()
+	defer sv.wmu.Unlock()
+	if sv.f != nil {
+		sv.f.Close()
+		sv.f = nil
+	}
+	sv.closed = true
+}
+
 // flush writes what is waiting.
 func (sv *saver) flush() {
+	sv.wmu.Lock()
+	defer sv.wmu.Unlock()
+	if sv.closed {
+		return
+	}
 	sv.mu.Lock()
 	recs, full, boards, view := sv.recs, sv.full, sv.boards, sv.view
 	sv.recs, sv.full = nil, nil
