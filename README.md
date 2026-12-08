@@ -10,9 +10,23 @@ go tool mygo dev -platform ios        # iPad / iOS Simulator（-device <名前|U
 go test ./...
 ```
 
-MyGo は main のコミット（`917aed7`）を使っている。v1.0.0-beta.6 では iOS でカスタムシェーダーが
-描画されず（[egoist/mygo#3104](https://github.com/egoist/mygo/issues/3104)）、その修正がまだリリースに
-入っていないため。次のリリースが出たら `go get github.com/egoist/mygo@latest` に戻す。
+MyGo は main のコミット（`dcb57c9`）にパッチを 1 つ当てたものを、隣のディレクトリ
+`../mygo-hashpaper` から `replace` で使っている。
+
+- v1.0.0-beta.6 では iOS でカスタムシェーダーが描画されない（[egoist/mygo#3104](https://github.com/egoist/mygo/issues/3104)）。
+  main では直っている。
+- render プラグインが iOS では CPU で描く（[egoist/mygo#3130](https://github.com/egoist/mygo/issues/3130)）。
+  ページの書き出しが 1 枚数十秒かかるので、Metal で描くパッチを当てている。
+
+パッチは MyGo のクローンのワークツリー（ブランチ `hashpaper-render-ios`）にある:
+
+```sh
+git -C ../mygo fetch origin
+git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c89f
+# パッチのコミット（39a439b4）を cherry-pick する
+```
+
+#3130 が直ってリリースされたら、`replace` を消して `go get github.com/egoist/mygo@latest` に戻す。
 
 ## 操作
 
