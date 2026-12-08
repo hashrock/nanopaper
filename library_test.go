@@ -20,6 +20,7 @@ func TestLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newApp()
+	a.thumbsNow = true
 	tt := ui.NewTester(a.layout, 900, 600)
 	a.dataDir = dir
 	a.lib = library{dir: dir}
@@ -102,6 +103,12 @@ func TestLibrary(t *testing.T) {
 	if !a.galleryOpen.Peek() {
 		t.Fatal("the gallery is not open")
 	}
+	// Copied with the gallery open, the copy shows in it.
+	a.duplicateDrawing(a.current)
+	tt.Frame()
+	if _, ok := tt.Find("「" + a.docName.Peek() + " のコピー」を開く"); !ok {
+		t.Error("the copy is not in the gallery open")
+	}
 	n := len(a.lib.list())
 	tt.Click("新規作成")
 	tt.Frame()
@@ -117,6 +124,7 @@ func TestLibrary(t *testing.T) {
 func TestGalleryScrolls(t *testing.T) {
 	dir := t.TempDir()
 	a := newApp()
+	a.thumbsNow = true
 	tt := ui.NewTester(a.layout, 1000, 700)
 	a.dataDir = dir
 	a.lib = library{dir: dir}

@@ -88,7 +88,7 @@ func (a *app) thumbnail(id string) {
 	dir := a.lib.path(id)
 	ctx := a.uictx
 	a.thumbing.Add(1)
-	go func() {
+	draw := func() {
 		defer a.thumbing.Done()
 		for _, st := range strokes {
 			st.build()
@@ -97,7 +97,14 @@ func (a *app) thumbnail(id string) {
 		if ctx != nil {
 			ctx.Post(a.listDrawings)
 		}
-	}()
+	}
+	if a.thumbsNow {
+		// Tests: with no window, the renderer makes its frames on the
+		// goroutine it runs on, beside the tester's.
+		draw()
+		return
+	}
+	go draw()
 }
 
 // openDrawing shows the drawing id in place of the one shown.
@@ -106,7 +113,7 @@ func (a *app) openDrawing(id string) {
 		return
 	}
 	a.leaveDrawing()
-	a.framing.Set(false)
+	a.stopBoards()
 	a.loadDrawing(id)
 	a.canvas.Repaint()
 	a.listDrawings()
@@ -178,7 +185,7 @@ func (a *app) deleteDrawing(id string) {
 			next = n
 		}
 		if next != "" {
-			a.framing.Set(false)
+			a.stopBoards()
 			a.loadDrawing(next)
 			a.canvas.Repaint()
 		}
@@ -232,16 +239,20 @@ func (a *app) gallery() {
 		})
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Box().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(16)).Children(func() {
-				a.drawingsVer.Get()
-				for _, d := range a.drawings {
-					a.galleryCard(d)
-				}
+				// Made anew as the drawings change: the dialog's content is
+				// made once as it opens.
+				ui.Dynamic(func() {
+					a.drawingsVer.Get()
+					for _, d := range a.drawings {
+						a.galleryCard(d)
+					}
+				})
 			})
 		})
 	})
 
 	ui.Dialog(a.renameOpen, func(panel ui.Element) {
-		panel.Label("名前を変更").Style(s.Width(380), s.Padding(20), s.Gap(14), s.Radius(14))
+		panel.Label("名前を変更").Style(s.Width(s.Percent(92)), s.MaxWidth(380), s.Padding(20), s.Gap(14), s.Radius(14))
 		ui.Text("名前を変更").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		done := func() {
 			a.renameDrawing(a.renaming, a.renameText.Peek())

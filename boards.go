@@ -12,12 +12,8 @@ import (
 // Pages (boards): rectangles of the drawing kept with it, each exported as
 // a picture, numbered in order, as the pages of a manga's storyboard.
 //
-// Framing shows a guide of a page's proportions at the middle of the
-// canvas, the drawing moving under it as it pans and zooms: the guide is
-// exported as it is, or added as a page. A guide keeps its size in the
-// world while it shows, that of the last page when it has the same
-// proportions, so that the pages come out the same size; adding a page
-// moves the view on to where the next one goes.
+// The pages are edited in a mode of their own (startBoards): selected,
+// moved, sized, added, copied and deleted. Their order is the pages'.
 
 // frameRatio is a page's proportions, width to height.
 type frameRatio struct {
@@ -35,67 +31,270 @@ var frameRatios = []frameRatio{
 // pageFlows are where the next page goes from the last.
 var pageFlows = []string{"左へ（漫画）", "右へ", "下へ"}
 
-// startFraming shows the guide.
-func (a *app) startFraming() {
+// startBoards edits the pages: the drawing tools rest; a page is
+// selected by a tap, moved by a drag, sized by its handles, and a drag
+// off the pages (with the pencil or the mouse) makes one.
+func (a *app) startBoards() {
 	a.clearSelection()
-	a.fitFrame()
-	a.framing.Set(true)
+	a.boardMode.Set(true)
 	a.canvas.Repaint()
 }
 
-func (a *app) stopFraming() {
-	a.framing.Set(false)
+func (a *app) stopBoards() {
+	if a.bd.on {
+		a.boardEnd(a.bd.last, true)
+	}
+	a.boardMode.Set(false)
+	a.boardSel.Set(-1)
 	a.canvas.Repaint()
 }
 
-// fitFrame sizes the guide in the world: as the last page, when it has
-// the guide's proportions, else as large as the canvas takes at this zoom.
-func (a *app) fitFrame() {
-	r := frameRatios[a.frameRatio.Peek()]
-	if n := len(a.doc.Boards); n > 0 {
-		b := a.doc.Boards[n-1]
-		if abs32(b.W/b.H-r.w/r.h) < 0.01*r.w/r.h {
-			a.frameW, a.frameH = b.W, b.H
-			return
+// What a press in the pages takes.
+type hitKind int
+
+const (
+	hitNone   hitKind = iota
+	hitBody           // a page, to move
+	hitCorner         // a corner of the one selected, to size keeping its proportions
+	hitEdge           // an edge's middle, to size one way
+	hitNew            // off the pages: a new page dragged out
+)
+
+type boardHit struct {
+	kind hitKind
+	i    int
+	// The handle: which corner or edge, as the sides it moves: -1 the
+	// left (top), 1 the right (bottom), 0 neither.
+	hx, hy int
+}
+
+// boardDrag is a page moved, sized or dragged out.
+type boardDrag struct {
+	on    bool
+	hit   boardHit
+	from  Board
+	grab  Point // in world units
+	last  ui.Point
+	moved bool
+}
+
+// boardHandle is how far from a handle, in DIPs, a press takes it: a
+// finger's width.
+const boardHandle = 16
+
+// boardScreen is the page b on the canvas, in its (unturned) DIPs.
+func (a *app) boardScreen(b Board) (x0, y0, x1, y1 float32) {
+	v := a.view
+	return b.X*v.Zoom + v.TX, b.Y*v.Zoom + v.TY, (b.X+b.W)*v.Zoom + v.TX, (b.Y+b.H)*v.Zoom + v.TY
+}
+
+// boardHit is what a press at pt takes: the handles of the page
+// selected, then the pages, the last on top, else nothing.
+func (a *app) boardHit(pt ui.Point) boardHit {
+	if i := a.boardSel.Peek(); i >= 0 && i < len(a.doc.Boards) {
+		x0, y0, x1, y1 := a.boardScreen(a.doc.Boards[i])
+		xs, ys := [3]float32{x0, (x0 + x1) / 2, x1}, [3]float32{y0, (y0 + y1) / 2, y1}
+		for hy := -1; hy <= 1; hy++ {
+			for hx := -1; hx <= 1; hx++ {
+				if hx == 0 && hy == 0 {
+					continue
+				}
+				if abs32(pt.X-xs[hx+1]) <= boardHandle && abs32(pt.Y-ys[hy+1]) <= boardHandle {
+					k := hitEdge
+					if hx != 0 && hy != 0 {
+						k = hitCorner
+					}
+					return boardHit{kind: k, i: i, hx: hx, hy: hy}
+				}
+			}
 		}
 	}
-	c := a.canvas.Bounds()
-	// Room for the bars above and below.
-	aw, ah := max(c.W-140, 100), max(c.H-170, 100)
-	k := min(aw/r.w, ah/r.h)
-	a.frameW, a.frameH = r.w*k/a.view.Zoom, r.h*k/a.view.Zoom
-}
-
-// frameWorld is the guide in world units: centered on the canvas.
-func (a *app) frameWorld() Board {
-	c := a.canvas.Bounds()
-	cx, cy := a.toWorld(c.W/2, c.H/2-10)
-	return Board{cx - a.frameW/2, cy - a.frameH/2, a.frameW, a.frameH}
-}
-
-// addPage adds the guide as a page and moves the view on to the next.
-func (a *app) addPage() {
-	b := a.frameWorld()
-	a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
-	gap := 0.06 * min(b.W, b.H)
-	var dx, dy float32
-	switch a.pageFlow.Peek() {
-	case 0:
-		dx = -(b.W + gap)
-	case 1:
-		dx = b.W + gap
-	default:
-		dy = b.H + gap
+	for i := len(a.doc.Boards) - 1; i >= 0; i-- {
+		x0, y0, x1, y1 := a.boardScreen(a.doc.Boards[i])
+		t := a.pageTab(i)
+		if pt.X >= x0 && pt.X <= x1 && pt.Y >= y0 && pt.Y <= y1 ||
+			pt.X >= t.X && pt.X <= t.X+t.W && pt.Y >= t.Y && pt.Y <= t.Y+t.H {
+			return boardHit{kind: hitBody, i: i}
+		}
 	}
-	a.view.TX -= dx * a.view.Zoom
-	a.view.TY -= dy * a.view.Zoom
+	return boardHit{}
+}
+
+func (a *app) boardBegin(pt ui.Point) {
+	h := a.boardHit(pt)
+	if h.kind == hitNone {
+		h.kind, h.i = hitNew, -1
+	}
+	wx, wy := a.view.ToWorld(pt.X, pt.Y)
+	a.bd = boardDrag{on: true, hit: h, grab: Point{X: wx, Y: wy}, last: pt}
+	if h.i >= 0 {
+		a.bd.from = a.doc.Boards[h.i]
+		a.boardSel.Set(h.i)
+	}
+	a.canvas.Repaint()
+}
+
+// minBoard is a page's least side, in DIPs on the canvas.
+const minBoard = 24
+
+func (a *app) boardMove(pt ui.Point) {
+	d := &a.bd
+	d.last = pt
+	if !d.moved && abs32(pt.X-d.grab.X*a.view.Zoom-a.view.TX)+abs32(pt.Y-d.grab.Y*a.view.Zoom-a.view.TY) < 4 {
+		return
+	}
+	d.moved = true
+	wx, wy := a.view.ToWorld(pt.X, pt.Y)
+	dx, dy := wx-d.grab.X, wy-d.grab.Y
+	least := minBoard / a.view.Zoom
+	b := d.from
+	switch d.hit.kind {
+	case hitBody:
+		b.X += dx
+		b.Y += dy
+	case hitEdge, hitCorner:
+		x0, y0, x1, y1 := b.X, b.Y, b.X+b.W, b.Y+b.H
+		switch d.hit.hx {
+		case -1:
+			x0 = min(x0+dx, x1-least)
+		case 1:
+			x1 = max(x1+dx, x0+least)
+		}
+		switch d.hit.hy {
+		case -1:
+			y0 = min(y0+dy, y1-least)
+		case 1:
+			y1 = max(y1+dy, y0+least)
+		}
+		if d.hit.kind == hitCorner {
+			// Its proportions kept: the larger of the two scales, about the
+			// opposite corner.
+			k := max((x1-x0)/b.W, (y1-y0)/b.H)
+			w, h := b.W*k, b.H*k
+			if d.hit.hx < 0 {
+				x0 = x1 - w
+			} else {
+				x1 = x0 + w
+			}
+			if d.hit.hy < 0 {
+				y0 = y1 - h
+			} else {
+				y1 = y0 + h
+			}
+		}
+		b = Board{x0, y0, x1 - x0, y1 - y0}
+	case hitNew:
+		// Dragged out from the press, of the proportions chosen.
+		r := frameRatios[a.frameRatio.Peek()]
+		w, h := abs32(dx), abs32(dy)
+		k := max(w/r.w, h/r.h)
+		w, h = r.w*k, r.h*k
+		x, y := d.grab.X, d.grab.Y
+		if dx < 0 {
+			x -= w
+		}
+		if dy < 0 {
+			y -= h
+		}
+		b = Board{x, y, w, h}
+		if d.hit.i < 0 {
+			// Shown as a page from now, kept or not at the end.
+			a.doc.Boards = append(slices.Clip(a.doc.Boards), b)
+			d.hit.i = len(a.doc.Boards) - 1
+			a.boardSel.Set(d.hit.i)
+		}
+	}
+	a.doc.Boards[d.hit.i] = b // shown; made undoable at the end
+	a.canvas.Repaint()
+}
+
+func (a *app) boardEnd(pt ui.Point, canceled bool) {
+	d := a.bd
+	a.bd = boardDrag{}
+	if d.hit.kind == hitNew {
+		if d.hit.i < 0 {
+			// A tap off the pages: none selected.
+			a.boardSel.Set(-1)
+			a.canvas.Repaint()
+			return
+		}
+		b := a.doc.Boards[d.hit.i]
+		a.doc.Boards = a.doc.Boards[:d.hit.i]
+		x0, y0, x1, y1 := a.boardScreen(b)
+		if canceled || x1-x0 < minBoard || y1-y0 < minBoard {
+			a.boardSel.Set(-1)
+			a.canvas.Repaint()
+			return
+		}
+		a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
+		a.afterChange()
+		a.boardSel.Set(len(a.doc.Boards) - 1)
+		return
+	}
+	moved := a.doc.Boards[d.hit.i]
+	a.doc.Boards[d.hit.i] = d.from
+	if canceled || !d.moved || moved == d.from {
+		a.canvas.Repaint()
+		return
+	}
+	b := slices.Clone(a.doc.Boards)
+	b[d.hit.i] = moved
+	a.doc.SetBoards(b)
 	a.afterChange()
 }
 
-// exportFrame exports what the guide shows.
-func (a *app) exportFrame() {
-	b := a.frameWorld()
-	a.runExport([]exportJob{a.boardJob(b, "hashpaper")}, false)
+// addBoard adds a page of the proportions chosen: beside the last, where
+// the settings say, when it has them, else in the middle of the canvas; it
+// is selected and shown.
+func (a *app) addBoard() {
+	r := frameRatios[a.frameRatio.Peek()]
+	c := a.canvas.Bounds()
+	var b Board
+	if n := len(a.doc.Boards); n > 0 && abs32(a.doc.Boards[n-1].W/a.doc.Boards[n-1].H-r.w/r.h) < 0.01*r.w/r.h {
+		last := a.doc.Boards[n-1]
+		gap := 0.06 * min(last.W, last.H)
+		b = last
+		switch a.pageFlow.Peek() {
+		case 0:
+			b.X -= last.W + gap
+		case 1:
+			b.X += last.W + gap
+		default:
+			b.Y += last.H + gap
+		}
+	} else {
+		aw, ah := max(c.W-140, 100), max(c.H-170, 100)
+		k := min(aw/r.w, ah/r.h) / a.view.Zoom
+		cx, cy := a.toWorld(c.W/2, c.H/2-10)
+		b = Board{cx - r.w*k/2, cy - r.h*k/2, r.w * k, r.h * k}
+	}
+	a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
+	a.afterChange()
+	i := len(a.doc.Boards) - 1
+	a.boardSel.Set(i)
+	// Moved into view, at the zoom it has, when it is not.
+	x0, y0, x1, y1 := a.boardScreen(b)
+	if x0 < 0 || y0 < 0 || x1 > c.W || y1 > c.H {
+		a.showPage(i)
+	}
+}
+
+// duplicateBoard copies the page i beside it, as addBoard would place the
+// next.
+func (a *app) duplicateBoard(i int) {
+	b := a.doc.Boards[i]
+	gap := 0.06 * min(b.W, b.H)
+	switch a.pageFlow.Peek() {
+	case 0:
+		b.X -= b.W + gap
+	case 1:
+		b.X += b.W + gap
+	default:
+		b.Y += b.H + gap
+	}
+	a.doc.SetBoards(slices.Insert(slices.Clone(a.doc.Boards), i+1, b))
+	a.afterChange()
+	a.boardSel.Set(i + 1)
 }
 
 // boardJob is the export of the page b at the size the settings ask.
@@ -140,6 +339,9 @@ func (a *app) movePage(i, j int) {
 }
 
 func (a *app) deletePage(i int) {
+	if i < 0 || i >= len(a.doc.Boards) {
+		return
+	}
 	a.doc.SetBoards(slices.Delete(slices.Clone(a.doc.Boards), i, i+1))
 	a.afterChange()
 }
@@ -196,60 +398,118 @@ func (a *app) pageDragEnd(canceled bool) {
 var (
 	pageLine  = s.RGBA(38, 38, 42, 0.35)
 	pageText  = s.RGBA(38, 38, 42, 0.6)
-	frameDim  = s.RGBA(30, 28, 24, 0.10)
+	boardDim  = s.RGBA(30, 28, 24, 0.06)
+	boardSelC = s.RGB(38, 110, 230)
 	pageLabel = s.Of(s.FontSize(11))
 )
 
-// paintBoards draws the pages and the guide; r is the canvas.
+// paintBoards draws the pages, and while they are edited, the one
+// selected with its handles; r is the canvas.
 func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
-	v := a.view
+	editing := a.boardMode.Peek()
+	if editing {
+		// The paper off the pages dimmed a little, so they stand out.
+		var off ui.Path
+		off.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
+		for _, b := range a.doc.Boards {
+			x0, y0, x1, y1 := a.boardScreen(b)
+			x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
+			off.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
+		}
+		off.FillRule(ui.EvenOdd)
+		p.FillPath(&off, boardDim)
+	}
+	sel := a.boardSel.Peek()
 	for i, b := range a.doc.Boards {
-		x0, y0 := r.X+b.X*v.Zoom+v.TX, r.Y+b.Y*v.Zoom+v.TY
-		x1, y1 := x0+b.W*v.Zoom, y0+b.H*v.Zoom
+		x0, y0, x1, y1 := a.boardScreen(b)
+		x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
 		if x1 < r.X || y1 < r.Y-tabH || x0 > r.X+r.W || y0 > r.Y+r.H {
 			continue
 		}
 		var box ui.Path
 		box.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
-		p.StrokePath(&box, 1, pageLine)
+		line, tab, text := pageLine, s.RGBA(38, 38, 42, 0.07), pageText
+		if editing && i == sel {
+			line, tab, text = boardSelC, boardSelC, s.RGB(255, 255, 255)
+		}
+		w := float32(1)
+		if editing && i == sel {
+			w = 2
+		}
+		p.StrokePath(&box, w, line)
 		t := a.pageTab(i)
-		p.Fill(ui.Rect{X: r.X + t.X, Y: r.Y + t.Y, W: t.W, H: t.H}, s.RGBA(38, 38, 42, 0.07), 4)
+		p.Fill(ui.Rect{X: r.X + t.X, Y: r.Y + t.Y, W: t.W, H: t.H}, tab, 4)
 		l := p.ShapeText(fmt.Sprint(i+1), pageLabel, 0)
-		p.Text(l, r.X+t.X+(t.W-l.Width)/2, r.Y+t.Y+(t.H-l.Height)/2, pageText)
-	}
-	if a.framing.Peek() {
-		f := a.frameWorld()
-		x0, y0 := r.X+f.X*v.Zoom+v.TX, r.Y+f.Y*v.Zoom+v.TY
-		x1, y1 := x0+f.W*v.Zoom, y0+f.H*v.Zoom
-		// Dim what the guide leaves out.
-		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: max(y0-r.Y, 0)}, frameDim, 0)
-		p.Fill(ui.Rect{X: r.X, Y: y1, W: r.W, H: max(r.Y+r.H-y1, 0)}, frameDim, 0)
-		p.Fill(ui.Rect{X: r.X, Y: y0, W: max(x0-r.X, 0), H: y1 - y0}, frameDim, 0)
-		p.Fill(ui.Rect{X: x1, Y: y0, W: max(r.X+r.W-x1, 0), H: y1 - y0}, frameDim, 0)
-		var box ui.Path
-		box.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
-		p.StrokePath(&box, 1, ink)
+		p.Text(l, r.X+t.X+(t.W-l.Width)/2, r.Y+t.Y+(t.H-l.Height)/2, text)
+		if editing && i == sel {
+			xs, ys := [3]float32{x0, (x0 + x1) / 2, x1}, [3]float32{y0, (y0 + y1) / 2, y1}
+			for hy := range 3 {
+				for hx := range 3 {
+					if hx == 1 && hy == 1 {
+						continue
+					}
+					const n = handleSize
+					h := ui.Rect{X: xs[hx] - n/2, Y: ys[hy] - n/2, W: n, H: n}
+					p.Fill(h, boardSelC, n/2)
+					p.Fill(ui.Rect{X: h.X + 2, Y: h.Y + 2, W: h.W - 4, H: h.H - 4}, handleColor, n/2-2)
+				}
+			}
+		}
 	}
 }
 
-// frameBar is the bar under the guide while framing.
-func (a *app) frameBar() {
-	ui.Show(a.framing, func() {
-		const w = 520
-		ui.Row().Style(panel, s.Bottom(18), s.Left(s.Percent(50)), s.Translate(-w/2, 0), s.Width(w),
-			s.Padding(6, 8), s.Gap(8)).Children(func() {
-			ui.Segmented(a.frameRatio, "A4 縦", "A4 横", "正方形", "16:9").Label("比率")
-			ui.Spacer()
-			ui.Button("書き出し").OnClick(a.exportFrame).Disabled(func() bool { return a.exporting.Get() != "" })
-			ui.PrimaryButton("ページに追加").OnClick(a.addPage)
-			iconButton(iconX, "閉じる (Esc)").OnClick(a.stopFraming)
+// boardBar is the bar at the bottom while the pages are edited.
+func (a *app) boardBar() {
+	ui.Show(a.boardMode, func() {
+		// Centered at the bottom, 560 wide at most: in a narrow window (Split
+		// View) as wide as it is, its controls going onto more lines.
+		ui.Row().Style(s.Position(s.Absolute), s.Bottom(18), s.Left(12), s.Right(12), s.Justify(s.Center)).Children(func() {
+			a.boardBarPanel()
 		})
 	})
+	a.boardBarLeave()
+}
+
+func (a *app) boardBarPanel() {
+	ui.Row().Style(panel, s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
+		s.Padding(6, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Dynamic(func() {
+			i := a.boardSel.Get()
+			a.pageCount.Get()
+			if i < 0 || i >= len(a.doc.Boards) {
+				ui.Segmented(a.frameRatio, "A4 縦", "A4 横", "正方形", "16:9").Label("新しいページの比率")
+				ui.Spacer()
+				ui.Text("ドラッグで作成").Style(s.FontSize(12), s.TextColor(inkSoft))
+				ui.PrimaryButton("ページを追加").OnClick(a.addBoard)
+				return
+			}
+			ui.Text(fmt.Sprintf("ページ %d", i+1)).Style(s.FontSize(13), s.TextColor(ink), s.Padding(0, 6))
+			iconButton(iconUp, "前へ").Disabled(i == 0).OnClick(func() {
+				a.movePage(i, i-1)
+				a.boardSel.Set(i - 1)
+			})
+			iconButton(iconDown, "後ろへ").Disabled(i == len(a.doc.Boards)-1).OnClick(func() {
+				a.movePage(i, i+1)
+				a.boardSel.Set(i + 1)
+			})
+			ui.Spacer()
+			ui.Button("書き出し").Disabled(func() bool { return a.exporting.Get() != "" }).OnClick(func() {
+				a.runExport([]exportJob{a.boardJob(a.doc.Boards[i], fmt.Sprintf("page-%03d", i+1))}, false)
+			})
+			ui.Button("複製").OnClick(func() { a.duplicateBoard(i) })
+			iconButton(iconTrash, "削除 (Delete)").OnClick(func() { a.deletePage(i) })
+		})
+		ui.Box().Style(s.Width(1), s.Height(22), s.Background(s.RGBA(0, 0, 0, 0.08)))
+		ui.Button("完了").OnClick(a.stopBoards)
+	})
+}
+
+func (a *app) boardBarLeave() {
+	// Choosing a drawing tool leaves the pages.
 	ui.Effect(func() {
-		a.frameRatio.Get()
-		if a.framing.Peek() {
-			a.fitFrame()
-			a.canvas.Repaint()
+		a.tool.Get()
+		if a.boardMode.Peek() {
+			a.stopBoards()
 		}
 	})
 }
@@ -258,28 +518,41 @@ func (a *app) frameBar() {
 func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side) {
 	ui.Popover(anchor, open, func(p ui.Element) {
 		p.Style(s.Padding(8), s.Gap(2), s.Width(220), s.Radius(10))
-		n := a.pageCount.Get()
-		if n == 0 {
-			ui.Text("ページはまだありません。切り抜き（✂）の枠から追加できます。").
-				Style(s.TextColor(inkSoft), s.FontSize(12), s.Padding(6))
-			return
-		}
-		for i := range n {
-			ui.Row().Style(s.Align(s.Center), s.Gap(0)).Children(func() {
-				ui.Button(fmt.Sprintf("ページ %d", i+1)).Style(iconBtn, s.Width(s.Auto), s.Grow(1),
-					s.Justify(s.Start), s.Padding(0, 8), s.FontSize(13), s.TextColor(ink)).
-					OnClick(func() { a.showPage(i) })
-				iconButton(iconUp, "前へ").Style(s.Width(28)).Disabled(i == 0).OnClick(func() { a.movePage(i, i-1) })
-				iconButton(iconDown, "後ろへ").Style(s.Width(28)).Disabled(i == n-1).OnClick(func() { a.movePage(i, i+1) })
-				iconButton(iconTrash, "削除").Style(s.Width(28)).OnClick(func() { a.deletePage(i) })
-			})
-		}
-		ui.Box().Style(rule, s.Width(s.Fill))
-		ui.Button(fmt.Sprintf("すべて書き出し（%d枚）", n)).Style(s.Width(s.Fill)).
-			Disabled(func() bool { return a.exporting.Get() != "" }).
-			OnClick(func() {
-				open.Set(false)
-				a.exportPages()
-			})
+		// Made anew as the pages change: the popover's content is made once
+		// as it opens.
+		ui.Dynamic(func() {
+			n := a.pageCount.Get()
+			if n == 0 {
+				ui.Text("ページはまだありません。アートボード編集から追加できます。").
+					Style(s.TextColor(inkSoft), s.FontSize(12), s.Padding(6))
+				ui.Button("アートボードを編集").Style(s.Width(s.Fill)).OnClick(func() {
+					open.Set(false)
+					a.startBoards()
+				})
+				return
+			}
+			for i := range n {
+				ui.Row().Style(s.Align(s.Center), s.Gap(0)).Children(func() {
+					ui.Button(fmt.Sprintf("ページ %d", i+1)).Style(iconBtn, s.Width(s.Auto), s.Grow(1),
+						s.Justify(s.Start), s.Padding(0, 8), s.FontSize(13), s.TextColor(ink)).
+						OnClick(func() {
+							a.showPage(i)
+							if a.boardMode.Peek() {
+								a.boardSel.Set(i)
+							}
+						})
+					iconButton(iconUp, "前へ").Style(s.Width(28)).Disabled(i == 0).OnClick(func() { a.movePage(i, i-1) })
+					iconButton(iconDown, "後ろへ").Style(s.Width(28)).Disabled(i == n-1).OnClick(func() { a.movePage(i, i+1) })
+					iconButton(iconTrash, "削除").Style(s.Width(28)).OnClick(func() { a.deletePage(i) })
+				})
+			}
+			ui.Box().Style(rule, s.Width(s.Fill))
+			ui.Button(fmt.Sprintf("すべて書き出し（%d枚）", n)).Style(s.Width(s.Fill)).
+				Disabled(func() bool { return a.exporting.Get() != "" }).
+				OnClick(func() {
+					open.Set(false)
+					a.exportPages()
+				})
+		})
 	}, ui.Placement{Side: side, Align: s.Start, Offset: 8})
 }

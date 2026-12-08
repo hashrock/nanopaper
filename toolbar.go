@@ -31,8 +31,10 @@ var (
 	trashSVG []byte
 	//go:embed icons/ellipsis.svg
 	moreSVG []byte
-	//go:embed icons/crop.svg
-	cropSVG []byte
+	//go:embed icons/pointer.svg
+	pointerSVG []byte
+	//go:embed icons/frame.svg
+	frameSVG []byte
 	//go:embed icons/book-open.svg
 	pagesSVG []byte
 	//go:embed icons/chevron-up.svg
@@ -51,7 +53,8 @@ var (
 	iconDownload = ui.MustParseSVG(downloadSVG)
 	iconTrash    = ui.MustParseSVG(trashSVG)
 	iconMore     = ui.MustParseSVG(moreSVG)
-	iconCrop     = ui.MustParseSVG(cropSVG)
+	iconFrame    = ui.MustParseSVG(frameSVG)
+	iconPointer  = ui.MustParseSVG(pointerSVG)
 	iconPages    = ui.MustParseSVG(pagesSVG)
 	iconUp       = ui.MustParseSVG(upSVG)
 	iconDown     = ui.MustParseSVG(downSVG)
@@ -138,6 +141,12 @@ func (a *app) controls(toolsRight bool) {
 				ui.Segmented(a.pencilSmooth, "紙目あり", "なめらか").Label("鉛筆の質感")
 			})
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
+		if a.touchscreen {
+			// Fingers draw (lit), or pan with the pencil drawing.
+			ui.Box().Style(rule)
+			iconButton(iconPointer, "指で描く").Checked(func() bool { return a.pencilOnly.Get() == 0 }).
+				OnClick(func() { a.pencilOnly.Set(1 - a.pencilOnly.Peek()) })
+		}
 		ui.Box().Style(rule)
 		iconButton(iconUndo, "取り消す (⌘Z)").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
 		iconButton(iconRedo, "やり直す (⇧⌘Z)").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
@@ -152,11 +161,11 @@ func (a *app) controls(toolsRight bool) {
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
 		iconButton(iconTrash, "選択を削除 (Delete)").Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
-		iconButton(iconCrop, "枠で切り抜く (F)").Checked(a.framing).OnClick(func() {
-			if a.framing.Peek() {
-				a.stopFraming()
+		iconButton(iconFrame, "アートボード (F)").Checked(a.boardMode).OnClick(func() {
+			if a.boardMode.Peek() {
+				a.stopBoards()
 			} else {
-				a.startFraming()
+				a.startBoards()
 			}
 		})
 		pages := iconButton(iconPages, "ページ").Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
@@ -176,7 +185,7 @@ func (a *app) controls(toolsRight bool) {
 				} else {
 					m.Item("絵全体を書き出し").Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
 				}
-				m.Item("枠で切り抜いて書き出し…").OnClick(a.startFraming)
+				m.Item("アートボードを編集…").OnClick(a.startBoards)
 				m.Separator()
 				m.Item(fmt.Sprintf("ページをすべて書き出し（%d枚）", len(a.doc.Boards))).
 					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)

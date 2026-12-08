@@ -25,6 +25,10 @@ type settings struct {
 	PageFlow int `json:"pageFlow"`
 	// PencilSmooth draws the pencil without the paper's grain.
 	PencilSmooth bool `json:"pencilSmooth,omitempty"`
+	// PencilOnly has fingers pan on a touchscreen, the pencil alone drawing;
+	// PencilSeen says a pencil was used, which sets it once.
+	PencilOnly bool `json:"pencilOnly,omitempty"`
+	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// Current is the drawing open (library.go).
 	Current string `json:"current,omitempty"`
 }
@@ -60,6 +64,8 @@ func (a *app) settingsNow() settings {
 
 		PencilSmooth: a.pencilSmooth.Peek() == 1,
 		Current:      a.current,
+		PencilOnly:   a.pencilOnly.Peek() == 1,
+		PencilSeen:   a.pencilSeen,
 	}
 }
 
@@ -81,14 +87,20 @@ func (a *app) applySettings(st settings) {
 		smooth = 1
 	}
 	a.pencilSmooth.Set(smooth)
+	only := 0
+	if st.PencilOnly {
+		only = 1
+	}
+	a.pencilOnly.Set(only)
+	a.pencilSeen = st.PencilSeen
 }
 
-var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24))
+var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24), s.Wrap(true))
 
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Label("設定").Style(s.Width(460), s.Padding(20), s.Gap(16), s.Radius(14))
+		panel.Label("設定").Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
 		ui.Text("設定").Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		ui.Box().Style(settingRow).Children(func() {
 			ui.Text("ツールバーの位置").Style(s.TextColor(ink))
@@ -102,6 +114,12 @@ func (a *app) settingsDialog() {
 			ui.Text("次のページ").Style(s.TextColor(ink))
 			ui.Segmented(a.pageFlow, pageFlows...).Label("次のページの位置")
 		})
+		if a.touchscreen {
+			ui.Box().Style(settingRow).Children(func() {
+				ui.Text("描く道具").Style(s.TextColor(ink))
+				ui.Segmented(a.pencilOnly, "指とペン", "Apple Pencil のみ").Label("描く道具")
+			})
+		}
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
 			ui.Button("閉じる").OnClick(func() { a.settingsOpen.Set(false) })
 		})
@@ -113,6 +131,7 @@ func (a *app) settingsDialog() {
 		a.exportSize.Get()
 		a.pageFlow.Get()
 		a.pencilSmooth.Get()
+		a.pencilOnly.Get()
 		if a.dataDir != "" {
 			saveSettings(a.dataDir, a.settingsNow())
 		}

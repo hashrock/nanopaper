@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestPages adds pages through the guide, as a storyboard's, and checks
-// their size and places, undo, and that they are saved.
+// TestPages adds pages in the artboard mode, as a storyboard's, and
+// checks their size and places, undo, and that they are saved.
 func TestPages(t *testing.T) {
 	a := newApp()
 	tt := ui.NewTester(a.layout, 900, 600)
@@ -21,19 +21,20 @@ func TestPages(t *testing.T) {
 	a.afterChange()
 	tt.Frame()
 
-	a.startFraming()
+	a.startBoards()
 	tt.Frame()
-	f := a.frameWorld()
-	if r := f.H / f.W; math.Abs(float64(r)-math.Sqrt2) > 1e-3 {
-		t.Fatalf("an A4 guide %v × %v", f.W, f.H)
-	}
 	for range 3 {
-		tt.Click("ページに追加")
+		tt.Click("ページを追加")
+		tt.Frame()
+		a.boardSel.Set(-1) // the bar adds again
 		tt.Frame()
 	}
 	b := a.doc.Boards
 	if len(b) != 3 || a.pageCount.Peek() != 3 {
 		t.Fatalf("%d pages", len(b))
+	}
+	if r := b[0].H / b[0].W; math.Abs(float64(r)-math.Sqrt2) > 1e-3 {
+		t.Fatalf("an A4 page %v × %v", b[0].W, b[0].H)
 	}
 	for i := 1; i < 3; i++ {
 		if b[i].W != b[0].W || b[i].H != b[0].H {
@@ -43,15 +44,6 @@ func TestPages(t *testing.T) {
 			t.Errorf("page %d at %v, not left of page %d at %v", i+1, b[i], i, b[i-1])
 		}
 	}
-
-	// Leaving the guide and coming back keeps the pages' size.
-	a.stopFraming()
-	a.zoomAt(450, 300, 1.7)
-	a.startFraming()
-	if g := a.frameWorld(); g.W != b[0].W || g.H != b[0].H {
-		t.Errorf("guide %v × %v after zooming, pages %v × %v", g.W, g.H, b[0].W, b[0].H)
-	}
-	a.stopFraming()
 
 	a.undo()
 	if len(a.doc.Boards) != 2 {
@@ -82,6 +74,85 @@ func TestPages(t *testing.T) {
 		t.Errorf("compacted: pages %v (compact again %v)", d2.Boards, compact2)
 	}
 	same(t, "compacted", d2.Strokes, shown(a.doc))
+}
+
+// TestBoardEdit drags a page out, moves it, sizes it by a corner (its
+// proportions kept) and an edge, and taps off it.
+func TestBoardEdit(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 900, 600)
+	a.startBoards()
+	a.frameRatio.Set(2) // square
+	tt.Frame()
+
+	// Dragged out from (300, 200) to (400, 260): a square of the larger, 100.
+	drag(tt, ui.Point{X: 300, Y: 200}, ui.Point{X: 350, Y: 230}, ui.Point{X: 400, Y: 260})
+	if len(a.doc.Boards) != 1 || a.boardSel.Peek() != 0 {
+		t.Fatalf("%d pages, selected %d", len(a.doc.Boards), a.boardSel.Peek())
+	}
+	if b := a.doc.Boards[0]; b != (Board{300, 200, 100, 100}) {
+		t.Fatalf("a page dragged out at %v", b)
+	}
+	// A short drag off the pages makes none.
+	drag(tt, ui.Point{X: 600, Y: 400}, ui.Point{X: 605, Y: 402})
+	if len(a.doc.Boards) != 1 || a.boardSel.Peek() != -1 {
+		t.Fatalf("after a tap off: %d pages, selected %d", len(a.doc.Boards), a.boardSel.Peek())
+	}
+
+	// Moved by its body.
+	drag(tt, ui.Point{X: 350, Y: 250}, ui.Point{X: 360, Y: 250}, ui.Point{X: 380, Y: 270})
+	if b := a.doc.Boards[0]; b != (Board{330, 220, 100, 100}) {
+		t.Fatalf("moved to %v", b)
+	}
+	// Sized by its bottom right corner, about the top left, kept square.
+	drag(tt, ui.Point{X: 430, Y: 320}, ui.Point{X: 450, Y: 330}, ui.Point{X: 480, Y: 340})
+	if b := a.doc.Boards[0]; b != (Board{330, 220, 150, 150}) {
+		t.Fatalf("sized by a corner to %v", b)
+	}
+	// By its left edge: wider only.
+	drag(tt, ui.Point{X: 330, Y: 295}, ui.Point{X: 320, Y: 295}, ui.Point{X: 300, Y: 295})
+	if b := a.doc.Boards[0]; b != (Board{300, 220, 180, 150}) {
+		t.Fatalf("sized by an edge to %v", b)
+	}
+	a.undo()
+	if b := a.doc.Boards[0]; b != (Board{330, 220, 150, 150}) {
+		t.Errorf("undo leaves %v", b)
+	}
+
+	// Nothing is drawn meanwhile; a tool leaves the pages.
+	if len(a.doc.Strokes) != 0 {
+		t.Errorf("%d strokes drawn editing pages", len(a.doc.Strokes))
+	}
+	a.tool.Set(int(ToolInk))
+	tt.Frame()
+	if a.boardMode.Peek() {
+		t.Error("still editing pages with the pen chosen")
+	}
+}
+
+// TestPagesPanelDelete deletes every page from the list of pages: it shows
+// them as they go, and the last goes without a crash.
+func TestPagesPanelDelete(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 900, 600)
+	a.doc.SetBoards([]Board{{0, 0, 100, 141}, {200, 0, 100, 141}})
+	a.afterChange()
+	tt.Frame()
+	tt.Click("ページ")
+	tt.Frame()
+	tt.Click("削除")
+	tt.Frame()
+	if _, ok := tt.Find("ページ 2"); ok || len(a.doc.Boards) != 1 {
+		t.Fatalf("after deleting one: %d pages, page 2 still listed %v", len(a.doc.Boards), ok)
+	}
+	tt.Click("削除")
+	tt.Frame()
+	if len(a.doc.Boards) != 0 {
+		t.Fatalf("%d pages", len(a.doc.Boards))
+	}
+	if _, ok := tt.Find("ページはまだありません。アートボード編集から追加できます。"); !ok {
+		t.Error("the list does not say there are none")
+	}
 }
 
 // TestPageDrag drags a page by its tab with the select tool.
@@ -136,5 +207,45 @@ func TestPageExport(t *testing.T) {
 	}
 	if st, err := os.Stat(path); err != nil || st.Size() == 0 {
 		t.Errorf("no PNG written: %v", err)
+	}
+}
+
+// TestBoardFinger moves a page with a finger; a finger off the pages pans,
+// and a tap of it there selects none.
+func TestBoardFinger(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 900, 600)
+	a.doc.SetBoards([]Board{{300, 200, 100, 100}})
+	a.afterChange()
+	a.startBoards()
+	tt.Frame()
+	// What the canvas hears from MyGo of a finger on iPad.
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	ev(ui.PointerPress, 350, 250)
+	ev(ui.PointerMove, 370, 250)
+	ev(ui.PointerMove, 390, 260)
+	ev(ui.PointerRelease, 390, 260)
+	tt.Frame()
+	if b := a.doc.Boards[0]; b != (Board{340, 210, 100, 100}) || a.boardSel.Peek() != 0 {
+		t.Fatalf("a finger moved the page to %v, selected %d", b, a.boardSel.Peek())
+	}
+	v := a.view
+	ev(ui.PointerPress, 700, 450)
+	ev(ui.PointerMove, 650, 420)
+	ev(ui.PointerRelease, 650, 420)
+	tt.Frame()
+	if a.view.TX != v.TX-50 || a.view.TY != v.TY-30 || a.doc.Boards[0] != (Board{340, 210, 100, 100}) {
+		t.Fatalf("a finger off the pages: view %v from %v, page %v", a.view, v, a.doc.Boards[0])
+	}
+	if a.boardSel.Peek() != 0 {
+		t.Error("a pan unselects the page")
+	}
+	ev(ui.PointerPress, 700, 450)
+	ev(ui.PointerRelease, 701, 450)
+	tt.Frame()
+	if a.boardSel.Peek() != -1 {
+		t.Error("a tap off the pages leaves one selected")
 	}
 }

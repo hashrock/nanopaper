@@ -90,7 +90,7 @@ func (a *app) export() {
 		strokes[i] = copyStroke(st)
 	}
 	area, ppw := exportArea(strokes)
-	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, name: "hashpaper"}}, false)
+	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, name: "nanopaper"}}, false)
 }
 
 // exportScreen exports what the canvas shows, at the display's pixels.
@@ -106,7 +106,7 @@ func (a *app) exportScreen() {
 		x, y := a.toWorld(p[0], p[1])
 		x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
 	}
-	a.runExport([]exportJob{a.jobFor(Rect{x0, y0, x1, y1}, a.view.Zoom*max(a.unitPx, 1), "hashpaper")}, false)
+	a.runExport([]exportJob{a.jobFor(Rect{x0, y0, x1, y1}, a.view.Zoom*max(a.unitPx, 1), "nanopaper")}, false)
 }
 
 // runExport draws jobs and saves them, on a goroutine: one picture, or

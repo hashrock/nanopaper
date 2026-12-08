@@ -37,6 +37,13 @@ func (a *app) fingers(fs []pencil.Finger) {
 		a.touchView, a.touchAngle = &v, a.angle
 	}
 	a.fingersDown = len(fs)
+	if len(fs) >= 2 && a.touchDrawing {
+		// A second finger: what the first began drawing goes, for the
+		// fingers move the view (or tap to undo). The system tells this
+		// before MyGo cancels the first's press.
+		a.touchDrawing = false
+		a.end(ui.Point{}, true)
+	}
 	if len(fs) == 0 {
 		a.fingerOnCanvas = false
 	}

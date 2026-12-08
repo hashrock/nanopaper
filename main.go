@@ -58,11 +58,13 @@ type app struct {
 	exportSize *ui.Signal[int]
 	pageFlow   *ui.Signal[int]
 
-	// Framing: the guide shows, of frameRatios[frameRatio], frameW ×
-	// frameH world units.
-	framing        *ui.Signal[bool]
-	frameRatio     *ui.Signal[int]
-	frameW, frameH float32
+	// Editing the pages (artboards, boards.go): boardSel is the page
+	// selected (-1 for none), bd a page dragged; a page added has the
+	// proportions frameRatios[frameRatio].
+	boardMode  *ui.Signal[bool]
+	boardSel   *ui.Signal[int]
+	bd         boardDrag
+	frameRatio *ui.Signal[int]
 	// pageCount is how many pages there are, for the controls.
 	pageCount *ui.Signal[int]
 	// A page dragged by its tab: its index (-1 for none), where the
@@ -87,6 +89,7 @@ type app struct {
 	// Panning with a finger, the middle button or Space held.
 	panning   bool
 	panLast   ui.Point
+	panStart  ui.Point // where a finger panning went down
 	spaceHeld bool
 	pinchAt   ui.Point
 	pinchT    time.Time
@@ -96,6 +99,14 @@ type app struct {
 	watching io.Closer
 	tapping  io.Closer
 	penTaps  io.Closer
+	// On a touchscreen (iPad): pencilOnly has fingers pan, the pencil alone
+	// drawing; else a finger draws too, as at first, until a pencil is
+	// seen (pencilSeen) and the app goes over to it. touchDrawing is a
+	// stroke (or an erase, a lasso) a finger started.
+	touchscreen  bool
+	pencilOnly   *ui.Signal[int] // 1: pencil only
+	pencilSeen   bool
+	touchDrawing bool
 	// prevTool is the tool before this one, which a double tap on the
 	// pencil goes back to; lastTool the one shown, to tell it.
 	prevTool, lastTool Tool
@@ -127,6 +138,7 @@ type app struct {
 	drawingsVer *ui.Signal[int] // changes as drawings do
 	thumbs      map[string]*ui.Bitmap
 	thumbing    sync.WaitGroup // thumbnails being written
+	thumbsNow   bool           // written before going on (tests)
 	renameOpen  *ui.Signal[bool]
 	renameText  *ui.Signal[string]
 	renaming    string
@@ -164,6 +176,7 @@ func newApp() *app {
 		pencilSmooth: ui.NewSignal(0),
 		docName:      ui.NewSignal(""),
 		sizeOpen:     ui.NewSignal(false),
+		pencilOnly:   ui.NewSignal(0),
 		galleryOpen:  ui.NewSignal(false),
 		drawingsVer:  ui.NewSignal(0),
 		renameOpen:   ui.NewSignal(false),
@@ -180,7 +193,8 @@ func newApp() *app {
 		settingsOpen: ui.NewSignal(false),
 		exportSize:   ui.NewSignal(1),
 		pageFlow:     ui.NewSignal(0),
-		framing:      ui.NewSignal(false),
+		boardMode:    ui.NewSignal(false),
+		boardSel:     ui.NewSignal(-1),
 		frameRatio:   ui.NewSignal(0),
 		pageCount:    ui.NewSignal(0),
 		pageDrag:     -1,
@@ -221,13 +235,22 @@ func (a *app) layout() {
 					a.spaceHeld = true
 					return true
 				case ui.KeyDelete, ui.KeyBackspace:
+					if i := a.boardSel.Peek(); a.boardMode.Peek() && i >= 0 {
+						a.deletePage(i)
+						return true
+					}
 					if a.sel.any() {
 						a.deleteSelection()
 						return true
 					}
 				case ui.KeyEscape:
-					if a.framing.Peek() {
-						a.stopFraming()
+					if a.boardMode.Peek() {
+						if a.boardSel.Peek() >= 0 {
+							a.boardSel.Set(-1)
+							a.canvas.Repaint()
+						} else {
+							a.stopBoards()
+						}
 						return true
 					}
 					if a.sel.any() {
@@ -249,7 +272,7 @@ func (a *app) layout() {
 			func() { a.controls(true) },
 			func() { a.controls(false) })
 		a.settingsDialog()
-		a.frameBar()
+		a.boardBar()
 		a.uictx = ui.Current()
 		a.gallery()
 	})
@@ -270,10 +293,10 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
 	ui.Shortcut(0, ui.KeyV, func() { a.tool.Set(int(ToolSelect)) })
 	ui.Shortcut(0, ui.KeyF, func() {
-		if a.framing.Peek() {
-			a.stopFraming()
+		if a.boardMode.Peek() {
+			a.stopBoards()
 		} else {
-			a.startFraming()
+			a.startBoards()
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyA, a.selectAll)
@@ -369,11 +392,19 @@ func (a *app) pointer(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
 		a.canvas.Focus()
+		if ev.Pointer == ui.PointerTouch {
+			a.fingerOnCanvas = true
+		}
 		switch {
+		case ev.Pointer == ui.PointerTouch && a.boardMode.Peek() && a.fingersDown < 2 && a.boardHit(pt).kind != hitNone:
+			// A finger on a page, or the handles of the one selected, edits it.
+			a.begin(pt, 0.5)
+		case ev.Pointer == ui.PointerTouch && !a.boardMode.Peek() && a.pencilOnly.Peek() == 0 && a.fingersDown < 2:
+			// A finger draws, until a pencil is used.
+			a.touchDrawing = true
+			a.begin(pt, 0.5)
 		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
-			if ev.Pointer == ui.PointerTouch {
-				a.fingerOnCanvas = true
-			}
+			a.panStart = pt
 			// Fingers pan (the Apple Pencil draws); so do the middle button
 			// and Space held.
 			a.panning, a.panLast = true, pt
@@ -385,6 +416,13 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			a.begin(pt, a.pressureOf(ev))
 		}
 	case ui.PointerMove:
+		if a.bd.on && ev.Pointer == ui.PointerTouch {
+			if letGoAway(pt) || a.fingersDown >= 2 {
+				return
+			}
+			a.move(pt, 0.5)
+			return
+		}
 		if a.panning {
 			if letGoAway(pt) || a.two.on || ev.Pointer == ui.PointerTouch && a.fingersDown >= 2 {
 				// A press MyGo cancels, as a second finger goes down, is
@@ -402,20 +440,40 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			return
 		}
 		if ev.Pointer == ui.PointerTouch {
-			// A finger that does not pan (two pinching) draws nothing.
+			// A finger drawing, while it is the only one: MyGo moves a press
+			// it is about to cancel off the window, or to its corner.
+			if a.touchDrawing && !letGoAway(pt) && a.fingersDown < 2 {
+				a.move(pt, 0.5)
+			}
 			return
 		}
 		a.move(pt, a.pressureOf(ev))
 	case ui.PointerRelease:
+		if a.bd.on && ev.Pointer == ui.PointerTouch {
+			a.end(pt, false)
+			return
+		}
 		if a.panning {
 			a.panning = false
+			if a.boardMode.Peek() && !letGoAway(pt) && abs32(pt.X-a.panStart.X)+abs32(pt.Y-a.panStart.Y) < 6 {
+				// A finger tapping off the pages: none selected.
+				a.boardSel.Set(-1)
+				a.canvas.Repaint()
+			}
 			return
 		}
 		if a.tracker != nil && ev.Pointer != ui.PointerTouch {
 			return
 		}
+		if ev.Pointer == ui.PointerTouch {
+			if !a.touchDrawing {
+				return
+			}
+			a.touchDrawing = false
+		}
 		a.end(pt, false)
 	case ui.PointerCancel:
+		a.touchDrawing = false
 		a.panning = false
 		a.end(pt, true)
 	}
@@ -445,6 +503,10 @@ func (a *app) hover(x, y float32) {
 // begin starts a stroke (or an erase) at pt, in the canvas's DIPs.
 func (a *app) begin(pt ui.Point, pressure float32) {
 	a.predicted = a.predicted[:0]
+	if a.boardMode.Peek() {
+		a.boardBegin(pt)
+		return
+	}
 	tool := Tool(a.tool.Peek())
 	if tool == ToolSelect {
 		a.selBegin(pt)
@@ -474,6 +536,10 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 }
 
 func (a *app) move(pt ui.Point, pressure float32) {
+	if a.bd.on {
+		a.boardMove(pt)
+		return
+	}
 	if Tool(a.tool.Peek()) == ToolSelect {
 		a.selMove(pt)
 		return
@@ -508,6 +574,10 @@ func (a *app) addSample(pt ui.Point, pressure float32) {
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
+	if a.bd.on {
+		a.boardEnd(pt, canceled)
+		return
+	}
 	if a.pageDrag >= 0 {
 		a.pageDragEnd(canceled)
 		return
@@ -517,6 +587,11 @@ func (a *app) end(pt ui.Point, canceled bool) {
 		return
 	}
 	if a.erasing != nil {
+		if canceled {
+			a.erasing = nil
+			a.canvas.Repaint()
+			return
+		}
 		a.doc.Erase(append([]int(nil), a.erasing...))
 		a.erasing = nil
 		a.afterChange()
@@ -570,10 +645,23 @@ func (a *app) eraseAlong(p0, p1 ui.Point) {
 
 func (a *app) afterChange() {
 	a.pageCount.Set(len(a.doc.Boards))
+	if a.boardSel.Peek() >= len(a.doc.Boards) {
+		a.boardSel.Set(-1)
+	}
 	a.canUndo.Set(len(a.doc.undo) > 0)
 	a.canRedo.Set(len(a.doc.redo) > 0)
 	a.canvas.Repaint()
 	a.save()
+}
+
+// saveNow writes the drawing now, and its thumbnail.
+func (a *app) saveNow() {
+	if a.saver == nil || a.current == "" {
+		return
+	}
+	a.save()
+	a.saver.flush()
+	a.thumbnail(a.current)
 }
 
 func (a *app) save() {
@@ -676,6 +764,7 @@ func (a *app) startPencil() {
 		return // macOS: MyGo's pointer events carry the pen's pressure
 	}
 	a.tracker = t
+	a.touchscreen = true
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
 	a.fingerW = t.WatchFingers(a.fingers)
@@ -744,6 +833,11 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 		a.sampleT = sm.Time
 		switch sm.Phase {
 		case pencil.Began:
+			if !a.pencilSeen {
+				// A pencil: from now it draws, and fingers pan.
+				a.pencilSeen = true
+				a.pencilOnly.Set(1)
+			}
 			a.begin(pt, pr)
 		case pencil.Moved:
 			a.move(pt, pr)
@@ -770,11 +864,15 @@ func main() {
 			a.lib.migrate()
 			a.loadDrawing(a.startDrawing(st.Current))
 		}
+		// The system may stop the app soon after it leaves the screen: what is
+		// waiting is written then, not 300 ms later.
+		mygo.App.OnDidResignActive(a.saveNow)
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.saveNow() })
 		if a.perf == nil {
 			a.startPencil()
 		}
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "hashpaper",
+			Title:     "nanopaper",
 			Width:     1200,
 			Height:    800,
 			MinWidth:  480,

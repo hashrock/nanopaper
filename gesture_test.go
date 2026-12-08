@@ -67,6 +67,7 @@ func TestTwoFingers(t *testing.T) {
 // the view a million points away.
 func TestSecondFingerNoFling(t *testing.T) {
 	a := newApp()
+	a.pencilOnly.Set(1) // fingers pan, the pencil drawing
 	tt := ui.NewTester(a.layout, 800, 600)
 	tt.Frame()
 	ev := func(k ui.PointerEventKind, x, y float32) {
@@ -92,6 +93,7 @@ func TestSecondFingerNoFling(t *testing.T) {
 // has told of both fingers first, so the view does not jump there.
 func TestBothFingersNoJump(t *testing.T) {
 	a := newApp()
+	a.pencilOnly.Set(1) // fingers pan, the pencil drawing
 	tt := ui.NewTester(a.layout, 800, 600)
 	tt.Frame()
 	ev := func(k ui.PointerEventKind, x, y float32) {
@@ -104,5 +106,60 @@ func TestBothFingersNoJump(t *testing.T) {
 	ev(ui.PointerCancel, 0, -32)
 	if a.view != v {
 		t.Errorf("the view jumped to %+v from %+v", a.view, v)
+	}
+}
+
+// TestFingerDraws: at first a finger draws; a second finger landing takes
+// what it began away, and the fingers move the view. A pencil seen, fingers
+// pan from then on.
+func TestFingerDraws(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	ev(ui.PointerPress, 100, 100)
+	ev(ui.PointerMove, 150, 120)
+	ev(ui.PointerMove, 200, 160)
+	ev(ui.PointerRelease, 200, 160)
+	if len(a.doc.Strokes) != 1 || a.view.TX != 0 {
+		t.Fatalf("a finger drew %d strokes, the view at %v", len(a.doc.Strokes), a.view)
+	}
+
+	// Two fingers: the system tells the second before MyGo cancels the
+	// first's press, moving it far off.
+	a.fingers([]pencil.Finger{{ID: 1, X: 300, Y: 300}})
+	ev(ui.PointerPress, 300, 300)
+	ev(ui.PointerMove, 320, 310)
+	a.fingers([]pencil.Finger{{ID: 1, X: 320, Y: 310}, {ID: 2, X: 420, Y: 310}})
+	ev(ui.PointerMove, -1e6, -1e6)
+	ev(ui.PointerCancel, -1e6, -1e6)
+	a.fingers([]pencil.Finger{{ID: 1, X: 340, Y: 330}, {ID: 2, X: 440, Y: 330}})
+	a.fingers(nil)
+	if len(a.doc.Strokes) != 1 || a.cur != nil {
+		t.Errorf("two fingers left %d strokes (one under way: %v)", len(a.doc.Strokes), a.cur != nil)
+	}
+
+	// A pencil: fingers pan.
+	a.pencilSamples([]pencil.Sample{{X: 500, Y: 500, Pressure: 0.5, Phase: pencil.Began}})
+	a.pencilSamples([]pencil.Sample{{X: 520, Y: 520, Pressure: 0.5, Phase: pencil.Ended}})
+	if a.pencilOnly.Peek() != 1 || !a.pencilSeen {
+		t.Fatal("a pencil does not make it the pencil's")
+	}
+	n := len(a.doc.Strokes)
+	v := a.view
+	ev(ui.PointerPress, 100, 400)
+	ev(ui.PointerMove, 130, 420)
+	ev(ui.PointerRelease, 130, 420)
+	if len(a.doc.Strokes) != n || a.view.TX != v.TX+30 {
+		t.Errorf("after the pencil, a finger drew (%d strokes from %d) or did not pan (%v)", len(a.doc.Strokes), n, a.view)
+	}
+	// Chosen again, fingers draw, and the pencil leaves it so.
+	a.pencilOnly.Set(0)
+	a.pencilSamples([]pencil.Sample{{X: 500, Y: 500, Pressure: 0.5, Phase: pencil.Began}})
+	a.pencilSamples([]pencil.Sample{{X: 520, Y: 520, Pressure: 0.5, Phase: pencil.Ended}})
+	if a.pencilOnly.Peek() != 0 {
+		t.Error("the pencil takes over again after fingers were chosen")
 	}
 }

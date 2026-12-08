@@ -1,8 +1,20 @@
 {
-  "name": "hashpaper",
-  "identifier": "com.example.hashpaper",
-  "version": "0.1.0",
+  "name": "nanopaper",
+  "identifier": "com.hashrock.nanopaper",
+  "version": "1.0.0",
+  "copyright": "© 2026 hashrock",
   "out": "build",
-  "ios": { "minimumSystemVersion": "17.0" },
+  "ios": {
+    "minimumSystemVersion": "17.0",
+    "team": "5WLLZHK49R",
+    "buildNumber": "1",
+    "launchScreen": { "background": "#FAF8F3" },
+    "infoPlist": {
+      "UIDeviceFamily": [2],
+      "CFBundleDevelopmentRegion": "ja",
+      "CFBundleLocalizations": ["ja"],
+      "NSPhotoLibraryAddUsageDescription": "書き出した絵を写真に保存するために使います。"
+    }
+  },
   "android": { "minSdk": 26 }
 }
