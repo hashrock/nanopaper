@@ -146,6 +146,17 @@ final class PencilTapObserver: NSObject, UIPencilInteractionDelegate {
 
     func detach() { window?.removeInteraction(interaction) }
 
+    // Every window has an interaction, and a tap reaches each: the first
+    // tells it, the others, at the same moment, are left.
+    private static var lastSent: TimeInterval = -1
+
+    private func send(_ a: UIPencilPreferredAction) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - Self.lastSent < 0.1 { return }
+        Self.lastSent = now
+        sink(Self.action(a))
+    }
+
     private static func action(_ a: UIPencilPreferredAction) -> PencilAction {
         switch a {
         case .switchEraser: return .actionSwitchEraser
@@ -160,18 +171,18 @@ final class PencilTapObserver: NSObject, UIPencilInteractionDelegate {
     // Before iPadOS 17.5.
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
         if #available(iOS 17.5, *) { return }
-        sink(Self.action(UIPencilInteraction.preferredTapAction))
+        send(UIPencilInteraction.preferredTapAction)
     }
 
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
-        sink(Self.action(UIPencilInteraction.preferredTapAction))
+        send(UIPencilInteraction.preferredTapAction)
     }
 
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
         if squeeze.phase == .ended {
-            sink(Self.action(UIPencilInteraction.preferredSqueezeAction))
+            send(UIPencilInteraction.preferredSqueezeAction)
         }
     }
 }
