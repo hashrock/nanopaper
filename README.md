@@ -10,23 +10,26 @@ go tool mygo dev -platform ios        # iPad / iOS Simulator（-device <名前|U
 go test ./...
 ```
 
-MyGo は main のコミット（`dcb57c9`）にパッチを 1 つ当てたものを、隣のディレクトリ
+MyGo は main のコミット（`dcb57c9`）にパッチを 2 つ当てたものを、隣のディレクトリ
 `../mygo-hashpaper` から `replace` で使っている。
 
 - v1.0.0-beta.6 では iOS でカスタムシェーダーが描画されない（[egoist/mygo#3104](https://github.com/egoist/mygo/issues/3104)）。
   main では直っている。
 - render プラグインが iOS では CPU で描く（[egoist/mygo#3130](https://github.com/egoist/mygo/issues/3130)）。
   ページの書き出しが 1 枚数十秒かかるので、Metal で描くパッチを当てている。
+- iPad で Apple Pencil がスクリブル（手書き入力）に取られ、ペンが筆圧なしのマウスとして届く
+  （[egoist/mygo#3132](https://github.com/egoist/mygo/issues/3132)）。テキスト編集中以外は
+  スクリブルを止め、ペンを `PointerPen` と筆圧つきで届けるパッチを当てている。
 
 パッチは MyGo のクローンのワークツリー（ブランチ `hashpaper-render-ios`）にある:
 
 ```sh
 git -C ../mygo fetch origin
 git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c89f
-# パッチのコミット（39a439b4）を cherry-pick する
+# パッチのコミット（39a439b4: #3130、1a066224: #3132）を cherry-pick する
 ```
 
-#3130 が直ってリリースされたら、`replace` を消して `go get github.com/egoist/mygo@latest` に戻す。
+#3130 と #3132 が直ってリリースされたら、`replace` を消して `go get github.com/egoist/mygo@latest` に戻す。
 
 ## 操作
 

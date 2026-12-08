@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -254,5 +255,8 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32) (*image.RGBA, error) 
 			})
 		},
 	}
-	return render.Still(comp, 0, render.Options{})
+	t0, by := time.Now(), ""
+	img, err := render.Still(comp, 0, render.Options{Progress: func(p render.Progress) { by = p.Renderer }})
+	log.Printf("export: %d×%d px, %d strokes, on %s, in %v", w, h, len(strokes), by, time.Since(t0).Round(time.Millisecond))
+	return img, err
 }
