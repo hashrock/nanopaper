@@ -328,6 +328,12 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		}
 	case ui.PointerMove:
 		if a.panning {
+			if letGoAway(pt) || a.two.on {
+				// A press MyGo cancels, as a second finger goes down, is
+				// moved far off the window before it ends: no pan; nor
+				// while two fingers move the view.
+				return
+			}
 			a.panBy(pt.X-a.panLast.X, pt.Y-a.panLast.Y)
 			a.panLast = pt
 			return
@@ -353,6 +359,12 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		a.panning = false
 		a.end(pt, true)
 	}
+}
+
+// letGoAway reports whether pt is where MyGo lets a canceled press go:
+// far off any window.
+func letGoAway(pt ui.Point) bool {
+	return pt.X < -1e5 || pt.Y < -1e5 || pt.X > 1e5 || pt.Y > 1e5
 }
 
 func (a *app) pressureOf(ev ui.PointerEvent) float32 {

@@ -53,3 +53,29 @@ func TestTwoFingers(t *testing.T) {
 		t.Error("fingers off the canvas moved the view")
 	}
 }
+
+// TestSecondFingerNoFling: as a second finger goes down MyGo lets the
+// first one's press go far off the window (-1e6, -1e6), moving it there
+// first; a finger panning then must not take that for a move, which flung
+// the view a million points away.
+func TestSecondFingerNoFling(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	// What the canvas hears from MyGo on iPad: a finger down and moving,
+	// then, as the second goes down, the first moved far off and canceled.
+	ev(ui.PointerPress, 400, 300)
+	ev(ui.PointerMove, 410, 305)
+	if a.view.TX != 10 || !a.panning {
+		t.Fatalf("a finger does not pan: %v", a.view)
+	}
+	v := a.view
+	ev(ui.PointerMove, -1e6, -1e6)
+	ev(ui.PointerCancel, -1e6, -1e6)
+	if d := math.Hypot(float64(a.view.TX-v.TX), float64(a.view.TY-v.TY)); d > 1 {
+		t.Errorf("the view moved by %v as the press was let go away", d)
+	}
+}
