@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafafa">
+  <title>nanopaper — 無限の紙に、鉛筆で描く</title>
+  <meta name="description" content="どこまでも広がる紙に、鉛筆とペンで描く iPad 用のスケッチアプリ。ページを並べてネームを切り、PNG で書き出せます。指でも Apple Pencil でも描けます。">
+  <link rel="icon" href="./assets/nanopaper.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="https://repos.hashrock.info/switcher/v1.js"></script>
+</head>
+<body>
+  <header class="header wrap">
+    <a class="brand" href="./" aria-label="nanopaper ホーム"><img src="./assets/nanopaper.svg" width="42" height="36" alt=""><span>nanopaper</span></a>
+    <div class="header-links">
+      <a class="github" href="https://github.com/hashrock/nanopaper">GitHub <span aria-hidden="true">↗</span></a>
+      <hashrock-switcher theme="light"></hashrock-switcher>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <h1 id="headline">無限の紙に、<br>鉛筆で描く</h1>
+      <p class="intro">どこまでも広がる紙に、紙目のある鉛筆とペンで描く iPad 用のスケッチアプリです。ページを並べてネームを切り、PNG で書き出せます。指でも Apple Pencil でも描けます。</p>
+      <div class="downloads">
+        <span class="button" aria-disabled="true">App Store で近日公開</span>
+      </div>
+      <p class="requirement">iPad（iPadOS 17 以降）・無料・表示言語: 日本語 · <a href="https://github.com/hashrock/nanopaper#セットアップ">ソースからビルド</a>（macOS 版も）</p>
+    </section>
+
+    <figure class="preview wrap">
+      <img src="./assets/screenshot.png" width="1280" height="860" alt="nanopaper の画面。A4 のページが 3 枚並び、コマ割りと鉛筆の人物・フキダシ・斜線が描かれている。左にツールのバー、右上に倍率と操作のボタン。" fetchpriority="high">
+    </figure>
+
+    <section class="feature wrap" aria-labelledby="f-pages">
+      <div class="feature-text">
+        <h2 id="f-pages">ページを並べて、ネームを切る</h2>
+        <p>紙の上に A4・正方形・16:9 のページ（アートボード）を置き、その中に描きます。</p>
+        <ul>
+          <li>「ページを追加」で、前のページと同じ大きさで隣に並ぶ（既定は左へ、マンガの順）</li>
+          <li>ページはドラッグで移動、四隅と辺のハンドルで大きさを変更。複製・並べ替え・削除</li>
+          <li>ページ 1 枚ずつ、またはまとめて PNG に書き出し（長辺 1024 / 2048 / 4096 px）</li>
+        </ul>
+      </div>
+      <img class="screen" src="./assets/pages.png" width="1280" height="860" alt="アートボード編集。2 ページ目が青い枠とハンドルで選ばれ、下に書き出し・複製・削除のバー。" loading="lazy">
+    </section>
+
+    <section class="formats wrap" aria-labelledby="f-all">
+      <h2 id="f-all">できること</h2>
+      <table>
+        <tr><th>描く</th><td>鉛筆（紙目あり・なめらか）、ペン、消しゴム、投げ縄で選んで移動・拡大縮小。筆圧と手ぶれ補正</td></tr>
+        <tr><th>指と Apple Pencil</th><td>最初は指で描けます。Apple Pencil で描くと Pencil で描くモードに切り替わり、指は紙を動かす役に。Pencil のダブルタップで消しゴム</td></tr>
+        <tr><th>紙を動かす</th><td>2 本指で移動・拡大縮小・回転（直角で止まる）。2 本指タップで取り消し、3 本指タップでやり直し</td></tr>
+        <tr><th>絵の一覧</th><td>絵をいくつでも作り、サムネイルから開く。名前の変更・複製・削除</td></tr>
+        <tr><th>書き出し</th><td>画面・選んだ範囲・絵全体・ページを PNG に。共有シートからファイル App や写真へ</td></tr>
+        <tr><th>保存</th><td>描くたびに自動で保存。データは iPad の中だけにあり、どこにも送りません</td></tr>
+      </table>
+    </section>
+
+    <section class="closing wrap">
+      <img src="./assets/nanopaper.svg" width="70" height="60" alt="">
+      <h2>思いついたら、すぐ紙の上へ。</h2>
+      <span class="button" aria-disabled="true">App Store で近日公開</span>
+    </section>
+  </main>
+  <footer class="footer wrap">
+    <span>nanopaper</span>
+    <nav class="footer-links">
+      <a href="./support.html">サポート</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+      <a href="https://github.com/hashrock/nanopaper">GitHub</a>
+    </nav>
+  </footer>
+</body>
+</html>

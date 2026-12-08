@@ -25,8 +25,9 @@ Privacy manifest・アイコン・開発用のインスペクタ、署名し直�
 
 1. **アプリの登録**: Bundle ID `com.hashrock.nanopaper`、名前「nanopaper」（App Store 全体で一意。取られていたら別名）、
    プライマリ言語 日本語、SKU 任意。これがないと Transporter の送信が通らない。
-2. **プライバシーポリシーの URL**（5.1.1、全アプリ必須）: 「データを集めない・送らない、絵は端末の中だけ」と書いたページ。
-   ほかのアプリの website と同じところに置くのが早い。
+2. **プライバシーポリシーの URL**（5.1.1、全アプリ必須）: https://hashrock.github.io/nanopaper/privacy.html
+   （`website/`、GitHub Actions で Pages に出す）。サポート URL は https://hashrock.github.io/nanopaper/support.html 、
+   マーケティング URL は https://hashrock.github.io/nanopaper/ 。
 3. **App のプライバシー**: 「データの収集なし」。通信をしないので、それで正しい。
 4. **スクリーンショット**: iPad 13 インチ（2064×2752 か 2048×2732）を最低 1 枚、できれば 3〜5 枚。
    実際の画面だけ（2.3.3）。Apple Pencil の写真を使うなら Apple のマーケティングガイドラインに従う。
