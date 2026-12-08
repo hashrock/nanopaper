@@ -300,7 +300,7 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 	k := z / tileSize
 	ext := Rect{float32(gi0) / k, float32(gj0) / k, float32(gi1+1) / k, float32(gj1+1) / k}
 	for _, s := range strokes {
-		if s.deleted || len(s.Pts) == 0 || !s.bounds.Intersects(ext) {
+		if s.deleted || s.hidden || len(s.Pts) == 0 || !s.bounds.Intersects(ext) {
 			continue
 		}
 		s.ensure() // its bounds, exact
@@ -370,7 +370,7 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	o.ok, o.version = true, doc.version
 	wb := emptyRect()
 	for _, s := range doc.Strokes {
-		if !s.deleted && len(s.Pts) > 0 {
+		if !s.deleted && !s.hidden && len(s.Pts) > 0 {
 			wb = Rect{min(wb.X0, s.bounds.X0), min(wb.Y0, s.bounds.Y0), max(wb.X1, s.bounds.X1), max(wb.Y1, s.bounds.Y1)}
 		}
 	}
@@ -393,7 +393,7 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	o.cv.Draw(p, func(cp *ui.Painter) {
 		b.reset()
 		for _, s := range doc.Strokes {
-			if !s.deleted {
+			if !s.deleted && !s.hidden {
 				b.addStroke(s, t)
 			}
 		}

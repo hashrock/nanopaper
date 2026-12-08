@@ -23,6 +23,7 @@ const (
 	ToolPencil Tool = 0
 	ToolInk    Tool = 1
 	ToolEraser Tool = 2
+	ToolSelect Tool = 3
 )
 
 type app struct {
@@ -40,6 +41,12 @@ type app struct {
 	zoomText *ui.Signal[string]
 	canUndo  *ui.Signal[bool]
 	canRedo  *ui.Signal[bool]
+	hasSel   *ui.Signal[bool]
+	// exporting is what the export button says while it works, "" when
+	// idle.
+	exporting *ui.Signal[string]
+
+	sel selection
 
 	// The stroke being drawn, in world coordinates.
 	cur *Stroke
@@ -91,6 +98,9 @@ func newApp() *app {
 		zoomText: ui.NewSignal("100%"),
 		canUndo:  ui.NewSignal(false),
 		canRedo:  ui.NewSignal(false),
+		hasSel:   ui.NewSignal(false),
+
+		exporting: ui.NewSignal(""),
 	}
 	return a
 }
@@ -110,8 +120,11 @@ var (
 func (a *app) layout() {
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(paperColor)).Children(func() {
 		a.canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
-			if Tool(a.tool.Get()) == ToolEraser {
+			switch Tool(a.tool.Get()) {
+			case ToolEraser:
 				return s.Cursor(s.CursorNone)
+			case ToolSelect:
+				return s.Cursor(s.CursorDefault)
 			}
 			return s.Cursor(s.CursorCrosshair)
 		})).
@@ -128,9 +141,20 @@ func (a *app) layout() {
 			OnScroll(a.scroll).
 			OnPinch(a.pinch).
 			OnKey(func(ev ui.KeyEvent) bool {
-				if ev.Key == ui.KeySpace {
+				switch ev.Key {
+				case ui.KeySpace:
 					a.spaceHeld = true
 					return true
+				case ui.KeyDelete, ui.KeyBackspace:
+					if a.sel.any() {
+						a.deleteSelection()
+						return true
+					}
+				case ui.KeyEscape:
+					if a.sel.any() {
+						a.clearSelection()
+						return true
+					}
 				}
 				return false
 			}).
@@ -143,13 +167,24 @@ func (a *app) layout() {
 			})
 
 		ui.Row().Style(toolbar).Children(func() {
-			ui.Segmented(a.tool, "鉛筆", "ペン", "消しゴム").Label("Tool")
+			ui.Segmented(a.tool, "鉛筆", "ペン", "消しゴム", "選択").Label("Tool")
 			ui.Slider(a.size, 0.5, 24).Label("Size").Style(s.Width(120))
 			ui.Textf("%.1f", a.size).Style(muted, s.Width(28))
 			ui.Button("↶").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
 			ui.Button("↷").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
 			ui.Button(func() string { return a.zoomText.Get() }).OnClick(a.resetView)
+			ui.Button(func() string {
+				if t := a.exporting.Get(); t != "" {
+					return t
+				}
+				if a.hasSel.Get() {
+					return "選択を書き出し"
+				}
+				return "書き出し"
+			}).Disabled(func() bool { return a.exporting.Get() != "" }).OnClick(a.export)
+			ui.Button("選択を削除").Disabled(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
 			ui.Button("クリア").OnClick(func() {
+				a.clearSelection()
 				a.doc.Clear()
 				a.afterChange()
 			})
@@ -163,11 +198,16 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyP, func() { a.tool.Set(int(ToolPencil)) })
 	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
+	ui.Shortcut(0, ui.KeyV, func() { a.tool.Set(int(ToolSelect)) })
+	ui.Shortcut(ui.Cmd, ui.KeyA, a.selectAll)
+	ui.Shortcut(ui.Cmd, ui.KeyE, a.export)
 	ui.Shortcut(0, ui.KeyBracketLeft, func() { a.size.Update(func(v float64) float64 { return max(0.5, v/1.25) }) })
 	ui.Shortcut(0, ui.KeyBracketRight, func() { a.size.Update(func(v float64) float64 { return min(24, v*1.25) }) })
 
 	ui.Effect(func() {
-		a.tool.Get()
+		if Tool(a.tool.Get()) != ToolSelect && a.sel.any() {
+			a.clearSelection()
+		}
 		a.canvas.Repaint()
 	})
 }
@@ -214,6 +254,8 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		a.live.addStroke(live, t)
 		a.live.flush(p, t)
 	}
+
+	a.paintSelection(p, r)
 
 	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser {
 		var c ui.Path
@@ -291,6 +333,10 @@ func (a *app) hover(x, y float32) {
 func (a *app) begin(pt ui.Point, pressure float32) {
 	a.predicted = a.predicted[:0]
 	tool := Tool(a.tool.Peek())
+	if tool == ToolSelect {
+		a.selBegin(pt)
+		return
+	}
 	if tool == ToolEraser {
 		a.erasing = a.erasing[:0]
 		a.eraserAt, a.showEraser = pt, true
@@ -312,6 +358,10 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 }
 
 func (a *app) move(pt ui.Point, pressure float32) {
+	if Tool(a.tool.Peek()) == ToolSelect {
+		a.selMove(pt)
+		return
+	}
 	if Tool(a.tool.Peek()) == ToolEraser {
 		if a.showEraser && a.cur == nil && a.erasing != nil {
 			a.eraseAlong(a.eraserAt, pt)
@@ -342,6 +392,10 @@ func (a *app) addSample(pt ui.Point, pressure float32) {
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
+	if a.sel.xf || a.sel.lasso != nil {
+		a.selEnd(canceled)
+		return
+	}
 	if a.erasing != nil {
 		a.doc.Erase(append([]int(nil), a.erasing...))
 		a.erasing = nil
@@ -406,18 +460,20 @@ func (a *app) save() {
 }
 
 func (a *app) undo() {
-	if a.cur != nil || a.erasing != nil {
+	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.clearSelection()
 	if a.doc.Undo() {
 		a.afterChange()
 	}
 }
 
 func (a *app) redo() {
-	if a.cur != nil || a.erasing != nil {
+	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.clearSelection()
 	if a.doc.Redo() {
 		a.afterChange()
 	}

@@ -58,6 +58,9 @@ type Stroke struct {
 	live *liveBuild
 	// idx is where it is in Document.Strokes.
 	idx int
+	// hidden keeps it out of the cache's tiles while it is moved (and
+	// drawn moving each frame).
+	hidden bool
 	// unbuilt says segs are not made yet, and bounds hold every point the
 	// curve can pass (ensure): strokes loaded are built as they are first
 	// needed, mostly as they come into view.
@@ -428,6 +431,25 @@ func (d *Document) Add(s *Stroke) {
 	d.push(action{added: []int{s.idx}})
 	d.touch(s)
 	d.journal = appendStrokeRecord(d.journal, s)
+}
+
+// Replace adds strokes and erases the strokes old, as one undoable
+// action, and returns where the strokes added are.
+func (d *Document) Replace(old []int, strokes []*Stroke) []int {
+	added := make([]int, len(strokes))
+	for n, s := range strokes {
+		s.build()
+		s.idx = len(d.Strokes)
+		d.Strokes = append(d.Strokes, s)
+		added[n] = s.idx
+		d.touch(s)
+		d.journal = appendStrokeRecord(d.journal, s)
+	}
+	for _, i := range old {
+		d.setDeleted(d.Strokes[i], true)
+	}
+	d.push(action{added: added, erased: append([]int(nil), old...)})
+	return added
 }
 
 // Erase removes the strokes in idx as one undoable action.
