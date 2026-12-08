@@ -48,8 +48,8 @@ var UnitPx float
 // layers slowly fill it.
 func deposit(g float, pr float) float {
 	th := 0.62 - 0.4*pr
-	floor := 0.06 + 0.3*pr*pr
-	return mix(floor, 1.0, smoothstep(th-0.25, th+0.25, g)) * (0.35 + 0.65*pr)
+	floor := 0.15 + 0.3*pr*pr
+	return mix(floor, 1.0, smoothstep(th-0.35, th+0.35, g)) * (0.35 + 0.65*pr)
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
