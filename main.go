@@ -1,0 +1,520 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"path/filepath"
+	"time"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
+
+	"hashpaper/modules/pencil"
+)
+
+// Tool is what the pen does.
+type Tool int
+
+const (
+	ToolPencil Tool = 0
+	ToolInk    Tool = 1
+	ToolEraser Tool = 2
+)
+
+type app struct {
+	doc   *Document
+	view  View
+	cache cache
+	live  batch
+	saver *saver
+
+	canvas ui.Element
+
+	tool *ui.Signal[int]
+	size *ui.Signal[float64]
+	// zoomText and history are what the toolbar shows.
+	zoomText *ui.Signal[string]
+	canUndo  *ui.Signal[bool]
+	canRedo  *ui.Signal[bool]
+
+	// The stroke being drawn, in world coordinates.
+	cur *Stroke
+	// predicted is the tail of samples the pencil predicts, drawn with the
+	// live stroke but never kept.
+	predicted []Point
+
+	// Erasing: the strokes erased by this drag, and the eraser's circle.
+	erasing    []int
+	eraserAt   ui.Point
+	showEraser bool
+
+	// Panning with a finger, the middle button or Space held.
+	panning   bool
+	panLast   ui.Point
+	spaceHeld bool
+	pinchAt   ui.Point
+	pinchT    time.Time
+
+	// iPad: the Apple Pencil's samples come from the native module.
+	tracker  pencil.Tracker
+	watching io.Closer
+}
+
+func newApp() *app {
+	a := &app{
+		doc:      &Document{},
+		view:     View{Zoom: 1},
+		tool:     ui.NewSignal(int(ToolPencil)),
+		size:     ui.NewSignal(3.0),
+		zoomText: ui.NewSignal("100%"),
+		canUndo:  ui.NewSignal(false),
+		canRedo:  ui.NewSignal(false),
+	}
+	return a
+}
+
+var (
+	paperColor = s.RGB(250, 248, 243)
+	toolbar    = s.Of(
+		s.Position(s.Absolute), s.Top(12), s.Left(12),
+		s.MaxWidth(s.Percent(94)), s.Wrap(true),
+		s.Padding(6, 8), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Palette.Surface), s.Radius(12),
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 12, Color: s.RGBA(0, 0, 0, 0.15)}),
+	)
+	muted = s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
+)
+
+func (a *app) layout() {
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(paperColor)).Children(func() {
+		a.canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+			if Tool(a.tool.Get()) == ToolEraser {
+				return s.Cursor(s.CursorNone)
+			}
+			return s.Cursor(s.CursorCrosshair)
+		})).
+			Focusable().AutoFocus().
+			Draw(a.paint).
+			OnPointer(a.pointer).
+			OnPointerMove(a.hover).
+			OnHover(func(in bool) {
+				if !in && a.showEraser {
+					a.showEraser = false
+					a.canvas.Repaint()
+				}
+			}).
+			OnScroll(a.scroll).
+			OnPinch(a.pinch).
+			OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeySpace {
+					a.spaceHeld = true
+					return true
+				}
+				return false
+			}).
+			OnKeyUp(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeySpace {
+					a.spaceHeld = false
+					return true
+				}
+				return false
+			})
+
+		ui.Row().Style(toolbar).Children(func() {
+			ui.Segmented(a.tool, "鉛筆", "ペン", "消しゴム").Label("Tool")
+			ui.Slider(a.size, 0.5, 24).Label("Size").Style(s.Width(120))
+			ui.Textf("%.1f", a.size).Style(muted, s.Width(28))
+			ui.Button("↶").Disabled(func() bool { return !a.canUndo.Get() }).OnClick(a.undo)
+			ui.Button("↷").Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
+			ui.Button(func() string { return a.zoomText.Get() }).OnClick(a.resetView)
+			ui.Button("クリア").OnClick(func() {
+				a.doc.Clear()
+				a.afterChange()
+			})
+		})
+	})
+
+	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ, a.redo)
+	ui.Shortcut(ui.Cmd, ui.KeyY, a.redo)
+	ui.Shortcut(ui.Cmd, ui.Key0, a.resetView)
+	ui.Shortcut(0, ui.KeyP, func() { a.tool.Set(int(ToolPencil)) })
+	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
+	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
+	ui.Shortcut(0, ui.KeyBracketLeft, func() { a.size.Update(func(v float64) float64 { return max(0.5, v/1.25) }) })
+	ui.Shortcut(0, ui.KeyBracketRight, func() { a.size.Update(func(v float64) float64 { return min(24, v*1.25) }) })
+
+	ui.Effect(func() {
+		a.tool.Get()
+		a.canvas.Repaint()
+	})
+}
+
+// --- Painting -----------------------------------------------------------
+
+var (
+	paperZoom   = paperShader.Uniform("Zoom")
+	paperUnitPx = paperShader.Uniform("UnitPx")
+	paperOffset = paperShader.Uniform("Offset")
+	paperPaper  = paperShader.Uniform("Paper")
+	paperValues = paperShader.NewValues()
+)
+
+func (a *app) paint(p *ui.Painter, r ui.Rect) {
+	v := a.view
+	if p.Accelerated() {
+		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
+			Vec2(paperOffset, v.TX, v.TY).Color(paperPaper, paperColor)
+		paperShader.Draw(p, r, shader.Options{Values: paperValues})
+	}
+
+	a.cache.draw(p, r, v, a.doc)
+
+	// The live stroke, drawn directly in the window's DIPs.
+	if a.cur != nil {
+		t := target{
+			zoom:   v.Zoom,
+			ox:     r.X + v.TX,
+			oy:     r.Y + v.TY,
+			unitPx: p.Scale(),
+			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
+		}
+		live := a.cur
+		if len(a.predicted) > 0 {
+			tmp := *live
+			tmp.Pts = append(append([]Point(nil), live.Pts...), a.predicted...)
+			tmp.segs = nil
+			tmp.build()
+			live = &tmp
+		}
+		a.live.reset()
+		a.live.addStroke(live, t)
+		a.live.flush(p, t)
+	}
+
+	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser {
+		var c ui.Path
+		c.Circle(r.X+a.eraserAt.X, r.Y+a.eraserAt.Y, a.eraserRadius())
+		p.StrokePath(&c, 1, s.RGBA(0, 0, 0, 0.5))
+	}
+}
+
+// eraserRadius is the eraser's radius in DIPs.
+func (a *app) eraserRadius() float32 { return float32(4 + a.size.Peek()*2) }
+
+// --- Input --------------------------------------------------------------
+
+func (a *app) pointer(ev ui.PointerEvent) {
+	pt := ui.Point{X: ev.X, Y: ev.Y}
+	switch ev.Kind {
+	case ui.PointerPress:
+		a.canvas.Focus()
+		switch {
+		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
+			// Fingers pan (the Apple Pencil draws); so do the middle button
+			// and Space held.
+			a.panning, a.panLast = true, pt
+		case ev.Button != 0:
+		case a.tracker != nil && ev.Pointer != ui.PointerTouch:
+			// iPad: the pencil's input arrives through the native module, with
+			// its real pressure; MyGo reports it as a mouse without one.
+		default:
+			a.begin(pt, a.pressureOf(ev))
+		}
+	case ui.PointerMove:
+		if a.panning {
+			a.panBy(pt.X-a.panLast.X, pt.Y-a.panLast.Y)
+			a.panLast = pt
+			return
+		}
+		if a.tracker != nil && ev.Pointer != ui.PointerTouch {
+			return
+		}
+		a.move(pt, a.pressureOf(ev))
+	case ui.PointerRelease:
+		if a.panning {
+			a.panning = false
+			return
+		}
+		if a.tracker != nil && ev.Pointer != ui.PointerTouch {
+			return
+		}
+		a.end(pt, false)
+	case ui.PointerCancel:
+		a.panning = false
+		a.end(pt, true)
+	}
+}
+
+func (a *app) pressureOf(ev ui.PointerEvent) float32 {
+	if ev.Pointer == ui.PointerPen {
+		return ev.Pressure
+	}
+	// A mouse: a steady middle pressure.
+	return 0.5
+}
+
+func (a *app) hover(x, y float32) {
+	if Tool(a.tool.Peek()) == ToolEraser {
+		a.eraserAt, a.showEraser = ui.Point{X: x, Y: y}, true
+		a.canvas.Repaint()
+	}
+}
+
+// begin starts a stroke (or an erase) at pt, in the canvas's DIPs.
+func (a *app) begin(pt ui.Point, pressure float32) {
+	a.predicted = a.predicted[:0]
+	tool := Tool(a.tool.Peek())
+	if tool == ToolEraser {
+		a.erasing = a.erasing[:0]
+		a.eraserAt, a.showEraser = pt, true
+		a.eraseAt(pt)
+		a.canvas.Repaint()
+		return
+	}
+	size := float32(a.size.Peek())
+	st := &Stroke{Size: size, Color: [3]float32{0.13, 0.13, 0.15}, Flow: 1.1}
+	if tool == ToolInk {
+		st.Brush, st.Color, st.Flow = BrushInk, [3]float32{0.05, 0.05, 0.08}, 8
+	}
+	x, y := a.view.ToWorld(pt.X, pt.Y)
+	st.Pts = append(st.Pts, Point{x, y, pressure})
+	st.build()
+	a.cur = st
+	a.canvas.Repaint()
+}
+
+func (a *app) move(pt ui.Point, pressure float32) {
+	if Tool(a.tool.Peek()) == ToolEraser {
+		if a.showEraser && a.cur == nil && a.erasing != nil {
+			a.eraseAlong(a.eraserAt, pt)
+		}
+		a.eraserAt = pt
+		a.canvas.Repaint()
+		return
+	}
+	if a.cur == nil {
+		return
+	}
+	x, y := a.view.ToWorld(pt.X, pt.Y)
+	last := a.cur.Pts[len(a.cur.Pts)-1]
+	// Drop samples closer than a third of a DIP: they only add segments.
+	if dx, dy := x-last.X, y-last.Y; dx*dx+dy*dy < sq(0.33/a.view.Zoom) {
+		a.cur.Pts[len(a.cur.Pts)-1].Pressure = max(last.Pressure, pressure)
+	} else {
+		a.cur.Pts = append(a.cur.Pts, Point{x, y, pressure})
+	}
+	a.cur.build()
+	a.canvas.Repaint()
+}
+
+func (a *app) end(pt ui.Point, canceled bool) {
+	if a.erasing != nil {
+		a.doc.Erase(append([]int(nil), a.erasing...))
+		a.erasing = nil
+		a.afterChange()
+		return
+	}
+	if a.cur == nil {
+		return
+	}
+	st := a.cur
+	a.cur = nil
+	a.predicted = a.predicted[:0]
+	if canceled {
+		a.canvas.Repaint()
+		return
+	}
+	a.doc.Add(st)
+	a.afterChange()
+}
+
+func sq(v float32) float32 { return v * v }
+
+func (a *app) eraseAt(pt ui.Point) {
+	if a.erasing == nil {
+		a.erasing = []int{}
+	}
+	x, y := a.view.ToWorld(pt.X, pt.Y)
+	rad := a.eraserRadius() / a.view.Zoom
+	hit := false
+	for i, st := range a.doc.Strokes {
+		if !st.deleted && st.hit(x, y, rad) {
+			st.deleted = true
+			a.erasing = append(a.erasing, i)
+			hit = true
+		}
+	}
+	if hit {
+		a.doc.changed()
+	}
+}
+
+// eraseAlong erases under the eraser as it moves from p0 to p1, in steps
+// so fast moves miss nothing.
+func (a *app) eraseAlong(p0, p1 ui.Point) {
+	d := float32(math.Hypot(float64(p1.X-p0.X), float64(p1.Y-p0.Y)))
+	step := a.eraserRadius() / 2
+	n := int(d/step) + 1
+	for i := 1; i <= n; i++ {
+		t := float32(i) / float32(n)
+		a.eraseAt(ui.Point{X: p0.X + (p1.X-p0.X)*t, Y: p0.Y + (p1.Y-p0.Y)*t})
+	}
+}
+
+func (a *app) afterChange() {
+	a.canUndo.Set(len(a.doc.undo) > 0)
+	a.canRedo.Set(len(a.doc.redo) > 0)
+	a.canvas.Repaint()
+	a.save()
+}
+
+func (a *app) save() {
+	a.saver.Save(a.doc.Snapshot([3]float32{a.view.TX, a.view.TY, a.view.Zoom}))
+}
+
+func (a *app) undo() {
+	if a.cur != nil || a.erasing != nil {
+		return
+	}
+	if a.doc.Undo() {
+		a.afterChange()
+	}
+}
+
+func (a *app) redo() {
+	if a.cur != nil || a.erasing != nil {
+		return
+	}
+	if a.doc.Redo() {
+		a.afterChange()
+	}
+}
+
+// --- Pan and zoom -------------------------------------------------------
+
+func (a *app) panBy(dx, dy float32) {
+	a.view.TX += dx
+	a.view.TY += dy
+	a.canvas.Repaint()
+}
+
+// zoomAt scales the view by k about (x, y), in the canvas's DIPs.
+func (a *app) zoomAt(x, y, k float32) {
+	z := min(max(a.view.Zoom*k, 0.02), 64)
+	k = z / a.view.Zoom
+	a.view.TX = x - (x-a.view.TX)*k
+	a.view.TY = y - (y-a.view.TY)*k
+	a.view.Zoom = z
+	a.zoomText.Set(fmt.Sprintf("%.0f%%", z*100))
+	a.canvas.Repaint()
+}
+
+func (a *app) resetView() {
+	b := a.canvas.Bounds()
+	cx, cy := b.W/2, b.H/2
+	wx, wy := a.view.ToWorld(cx, cy)
+	a.view = View{Zoom: 1, TX: cx - wx, TY: cy - wy}
+	a.zoomText.Set("100%")
+	a.canvas.Repaint()
+}
+
+func (a *app) scroll(ev ui.ScrollEvent) bool {
+	dx, dy := ev.Distance()
+	if ev.Mods&(ui.Cmd|ui.Ctrl) != 0 || !ev.Precise {
+		// A wheel, or Cmd held: zoom about the pointer.
+		a.zoomAt(ev.X, ev.Y, float32(math.Exp(float64(-dy)*0.005)))
+		return true
+	}
+	a.panBy(-dx, -dy)
+	return true
+}
+
+func (a *app) pinch(pn ui.Pinch) {
+	now := time.Now()
+	// Two fingers moving together pan too (on a touchscreen; a touchpad's
+	// pinch stays where the pointer is).
+	if now.Sub(a.pinchT) < 150*time.Millisecond {
+		a.panBy(pn.X-a.pinchAt.X, pn.Y-a.pinchAt.Y)
+	}
+	a.pinchAt, a.pinchT = ui.Point{X: pn.X, Y: pn.Y}, now
+	// A pinch interrupts a single-finger pan.
+	a.panning = false
+	a.zoomAt(pn.X, pn.Y, pn.Scale)
+}
+
+// --- Apple Pencil (iPad) -----------------------------------------------
+
+func (a *app) startPencil() {
+	t, err := pencil.NewTracker()
+	if err != nil {
+		return // macOS: MyGo's pointer events carry the pen's pressure
+	}
+	a.tracker = t
+	a.watching = t.Watch(a.pencilSamples)
+}
+
+func (a *app) pencilSamples(samples []pencil.Sample) {
+	if !a.canvas.Valid() {
+		return
+	}
+	b := a.canvas.Bounds()
+	a.predicted = a.predicted[:0]
+	for _, sm := range samples {
+		// Window points to the canvas's DIPs.
+		pt := ui.Point{X: float32(sm.X) - b.X, Y: float32(sm.Y) - b.Y}
+		pr := float32(sm.Pressure)
+		if sm.Predicted {
+			if a.cur != nil {
+				x, y := a.view.ToWorld(pt.X, pt.Y)
+				a.predicted = append(a.predicted, Point{x, y, pr})
+			}
+			continue
+		}
+		switch sm.Phase {
+		case pencil.Began:
+			a.begin(pt, pr)
+		case pencil.Moved:
+			a.move(pt, pr)
+		case pencil.Ended:
+			a.end(pt, false)
+		case pencil.Canceled:
+			a.end(pt, true)
+		}
+	}
+	a.canvas.Repaint()
+}
+
+func main() {
+	a := newApp()
+	mygo.App.WhenReady(func() {
+		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			path := filepath.Join(dir, "drawing.gob")
+			if d, v, ok := load(path); ok {
+				a.doc = d
+				if v[2] > 0 {
+					a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
+					a.zoomText.Set(fmt.Sprintf("%.0f%%", v[2]*100))
+				}
+			}
+			a.saver = newSaver(path)
+		}
+		a.startPencil()
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:     "hashpaper",
+			Width:     1200,
+			Height:    800,
+			MinWidth:  480,
+			MinHeight: 360,
+			StateKey:  "main",
+			Content:   ui.View(a.layout),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
