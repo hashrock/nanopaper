@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"log"
 	"math"
@@ -107,7 +106,11 @@ type app struct {
 	fingerOnCanvas bool
 	// touchView is the view as a finger last touched, which a tap of
 	// fingers puts back.
-	touchView *View
+	touchView  *View
+	touchAngle float32
+	// angle is how far the view is turned, clockwise in radians
+	// (rotate.go); turnTo where a trackpad's turning has got to, unsnapped.
+	angle, turnTo float32
 
 	perf *perfRun // HASHPAPER_PERF: measuring frames
 
@@ -264,6 +267,15 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 	a.unitPx = sc
 	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
 	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
+	a.paintTurned(p, r, func(r ui.Rect) { a.paintWorld(p, r) })
+	if a.perf != nil {
+		a.perf.tick(a, p)
+	}
+}
+
+// paintWorld paints the paper, the strokes, the pages and the selection,
+// in a.view, over r.
+func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
 	v := a.view
 	if p.Accelerated() {
 		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
@@ -300,9 +312,6 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 		c.Circle(r.X+a.eraserAt.X, r.Y+a.eraserAt.Y, a.eraserRadius())
 		p.StrokePath(&c, 1, s.RGBA(0, 0, 0, 0.5))
 	}
-	if a.perf != nil {
-		a.perf.tick(a, p)
-	}
 }
 
 // eraserRadius is the eraser's radius in DIPs.
@@ -311,7 +320,7 @@ func (a *app) eraserRadius() float32 { return float32(4 + a.size.Peek()*2) }
 // --- Input --------------------------------------------------------------
 
 func (a *app) pointer(ev ui.PointerEvent) {
-	pt := ui.Point{X: ev.X, Y: ev.Y}
+	pt := a.unturn(ev.X, ev.Y)
 	switch ev.Kind {
 	case ui.PointerPress:
 		a.canvas.Focus()
@@ -556,21 +565,30 @@ func (a *app) panBy(dx, dy float32) {
 
 // zoomAt scales the view by k about (x, y), in the canvas's DIPs.
 func (a *app) zoomAt(x, y, k float32) {
+	u := a.unturn(x, y)
+	x, y = u.X, u.Y
 	z := min(max(a.view.Zoom*k, 0.02), 64)
 	k = z / a.view.Zoom
 	a.view.TX = x - (x-a.view.TX)*k
 	a.view.TY = y - (y-a.view.TY)*k
 	a.view.Zoom = z
-	a.zoomText.Set(fmt.Sprintf("%.0f%%", z*100))
+	a.showZoom()
 	a.canvas.Repaint()
+}
+
+// panScreen pans by (dx, dy) on the canvas, turned or not.
+func (a *app) panScreen(dx, dy float32) {
+	u := a.unturn(dx, dy)
+	a.panBy(u.X, u.Y)
 }
 
 func (a *app) resetView() {
 	b := a.canvas.Bounds()
 	cx, cy := b.W/2, b.H/2
-	wx, wy := a.view.ToWorld(cx, cy)
-	a.view = View{Zoom: 1, TX: cx - wx, TY: cy - wy}
-	a.zoomText.Set("100%")
+	wx, wy := a.toWorld(cx, cy)
+	a.turnTo = 0
+	a.placeWorld(wx, wy, cx, cy, 1, 0)
+	a.showZoom()
 	a.canvas.Repaint()
 }
 
@@ -581,7 +599,7 @@ func (a *app) scroll(ev ui.ScrollEvent) bool {
 		a.zoomAt(ev.X, ev.Y, float32(math.Exp(float64(-dy)*0.005)))
 		return true
 	}
-	a.panBy(-dx, -dy)
+	a.panScreen(-dx, -dy)
 	return true
 }
 
@@ -594,12 +612,15 @@ func (a *app) pinch(pn ui.Pinch) {
 	// Two fingers moving together pan too (on a touchscreen; a touchpad's
 	// pinch stays where the pointer is).
 	if now.Sub(a.pinchT) < 150*time.Millisecond {
-		a.panBy(pn.X-a.pinchAt.X, pn.Y-a.pinchAt.Y)
+		a.panScreen(pn.X-a.pinchAt.X, pn.Y-a.pinchAt.Y)
 	}
 	a.pinchAt, a.pinchT = ui.Point{X: pn.X, Y: pn.Y}, now
 	// A pinch interrupts a single-finger pan.
 	a.panning = false
 	a.zoomAt(pn.X, pn.Y, pn.Scale)
+	if pn.Rotation != 0 {
+		a.turnAt(pn.X, pn.Y, pn.Rotation)
+	}
 }
 
 // --- Apple Pencil (iPad) -----------------------------------------------
@@ -621,7 +642,8 @@ func (a *app) startPencil() {
 func (a *app) fingerTap(fingers int) {
 	if a.touchView != nil {
 		a.view = *a.touchView
-		a.zoomText.Set(fmt.Sprintf("%.0f%%", a.view.Zoom*100))
+		a.angle, a.turnTo = a.touchAngle, a.touchAngle
+		a.showZoom()
 		a.canvas.Repaint()
 	}
 	switch fingers {
@@ -640,7 +662,7 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 	a.predicted = a.predicted[:0]
 	for _, sm := range samples {
 		// Window points to the canvas's DIPs.
-		pt := ui.Point{X: float32(sm.X) - b.X, Y: float32(sm.Y) - b.Y}
+		pt := a.unturn(float32(sm.X)-b.X, float32(sm.Y)-b.Y)
 		pr := float32(sm.Pressure)
 		if sm.Predicted {
 			if a.cur != nil {
@@ -678,7 +700,7 @@ func main() {
 			a.pageCount.Set(len(d.Boards))
 			if v[2] > 0 {
 				a.view = View{TX: v[0], TY: v[1], Zoom: v[2]}
-				a.zoomText.Set(fmt.Sprintf("%.0f%%", v[2]*100))
+				a.showZoom()
 			}
 			a.saver = newSaver(dir)
 			if compact {

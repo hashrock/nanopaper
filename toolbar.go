@@ -145,7 +145,7 @@ func (a *app) controls(toolsRight bool) {
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
 	ui.Row().Style(panel, s.Top(14), actionsAt).Children(func() {
-		ui.Button(func() string { return a.zoomText.Get() }).Label("100% に戻す").Tooltip("100% に戻す (⌘0)").
+		ui.Button(func() string { return a.zoomText.Get() }).Label("100%・回転なしに戻す").Tooltip("100%・回転なしに戻す (⌘0)").
 			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
 			OnClick(a.resetView)
 		iconButton(iconTrash, "選択を削除 (Delete)").Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)

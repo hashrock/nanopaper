@@ -22,7 +22,7 @@ func TestTwoFingers(t *testing.T) {
 	ids := [2]int{1, 2}
 	p := [2]ui.Point{{X: 300, Y: 300}, {X: 420, Y: 260}}
 	a.twoFingers(ids, p)
-	wx, wy := a.view.ToWorld(360, 280)
+	wx, wy := a.toWorld(360, 280)
 	for i := range 400 {
 		f := float64(i) / 400
 		// Apart and around, then together, the center wandering.
@@ -36,7 +36,7 @@ func TestTwoFingers(t *testing.T) {
 		a.twoFingers(ids, p)
 	}
 	mx, my := (p[0].X+p[1].X)/2, (p[0].Y+p[1].Y)/2
-	gx, gy := a.view.ToWorld(mx, my)
+	gx, gy := a.toWorld(mx, my)
 	if math.Hypot(float64(gx-wx), float64(gy-wy)) > 1e-3 {
 		t.Errorf("between the fingers is (%v, %v), was (%v, %v)", gx, gy, wx, wy)
 	}
@@ -44,6 +44,11 @@ func TestTwoFingers(t *testing.T) {
 	d0 := math.Hypot(120, 40)
 	if want := 1.3 * d / d0; math.Abs(float64(a.view.Zoom)-want) > 1e-3 {
 		t.Errorf("zoom %v, want %v", a.view.Zoom, want)
+	}
+
+	// They turned it as the line from the first to the second turned.
+	if want := snapTurn(direction(p) - direction([2]ui.Point{{X: 300, Y: 300}, {X: 420, Y: 260}})); math.Abs(float64(a.angle-want)) > 1e-3 {
+		t.Errorf("angle %v, want %v", a.angle, want)
 	}
 
 	// Fingers that went down on the controls move nothing.

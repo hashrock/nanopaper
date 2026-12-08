@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -19,11 +18,13 @@ import (
 
 // twoFingers is a gesture of two fingers under way.
 type twoFingers struct {
-	on    bool
-	ids   [2]int
-	mid   Point   // the world point between the fingers as they went down
-	dist  float32 // how far apart they were, in DIPs
-	zoom0 float32 // the zoom then
+	on     bool
+	ids    [2]int
+	mid    Point   // the world point between the fingers as they went down
+	dist   float32 // how far apart they were, in DIPs
+	zoom0  float32 // the zoom then
+	angle0 float32 // the view's angle then
+	dir0   float32 // the direction from the first finger to the second
 }
 
 // fingers is the fingers on the screen, in the window's DIPs.
@@ -33,7 +34,7 @@ func (a *app) fingers(fs []pencil.Finger) {
 		// puts back (fingerTap): taken here, as the system sees every
 		// finger, also those that land on the controls.
 		v := a.view
-		a.touchView = &v
+		a.touchView, a.touchAngle = &v, a.angle
 	}
 	a.fingersDown = len(fs)
 	if len(fs) == 0 {
@@ -68,14 +69,24 @@ func (a *app) twoFingers(ids [2]int, p [2]ui.Point) {
 		if !a.fingerOnCanvas || a.cur != nil {
 			return
 		}
-		wx, wy := a.view.ToWorld(mx, my)
-		a.two = twoFingers{on: true, ids: ids, mid: Point{X: wx, Y: wy}, dist: max(d, 1), zoom0: a.view.Zoom}
+		wx, wy := a.toWorld(mx, my)
+		a.two = twoFingers{on: true, ids: ids, mid: Point{X: wx, Y: wy}, dist: max(d, 1), zoom0: a.view.Zoom,
+			angle0: a.angle, dir0: direction(p)}
 		// The fingers pan no more, nor press.
 		a.panning = false
 		return
 	}
 	z := min(max(a.two.zoom0*max(d, 1)/a.two.dist, 0.02), 64)
-	a.view = View{Zoom: z, TX: mx - a.two.mid.X*z, TY: my - a.two.mid.Y*z}
-	a.zoomText.Set(fmt.Sprintf("%.0f%%", z*100))
+	// The fingers turn it as much as the line between them turned.
+	t := snapTurn(a.two.angle0 + direction(p) - a.two.dir0)
+	a.turnTo = t
+	a.placeWorld(a.two.mid.X, a.two.mid.Y, mx, my, z, t)
+	a.showZoom()
 	a.canvas.Repaint()
+}
+
+// direction is the angle from the first finger to the second, clockwise
+// from the right (y down).
+func direction(p [2]ui.Point) float32 {
+	return float32(math.Atan2(float64(p[1].Y-p[0].Y), float64(p[1].X-p[0].X)))
 }

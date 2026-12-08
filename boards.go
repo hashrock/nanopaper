@@ -69,7 +69,7 @@ func (a *app) fitFrame() {
 // frameWorld is the guide in world units: centered on the canvas.
 func (a *app) frameWorld() Board {
 	c := a.canvas.Bounds()
-	cx, cy := a.view.ToWorld(c.W/2, c.H/2-10)
+	cx, cy := a.toWorld(c.W/2, c.H/2-10)
 	return Board{cx - a.frameW/2, cy - a.frameH/2, a.frameW, a.frameH}
 }
 
@@ -122,8 +122,8 @@ func (a *app) showPage(i int) {
 	c := a.canvas.Bounds()
 	z := min((c.W-140)/b.W, (c.H-170)/b.H)
 	z = min(max(z, 0.02), 64)
-	a.view = View{Zoom: z, TX: c.W/2 - (b.X+b.W/2)*z, TY: c.H/2 - 10 - (b.Y+b.H/2)*z}
-	a.zoomText.Set(fmt.Sprintf("%.0f%%", z*100))
+	a.placeWorld(b.X+b.W/2, b.Y+b.H/2, c.W/2, c.H/2-10, z, a.angle)
+	a.showZoom()
 	a.canvas.Repaint()
 	a.save()
 }
