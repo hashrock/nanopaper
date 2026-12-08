@@ -83,3 +83,5 @@ h1{font-size:clamp(34px,4.4vw,52px);line-height:1.35;letter-spacing:-.04em}
 .brand img,.closing>img{image-rendering:auto}
 .feature>img.screen{image-rendering:auto}
 .button[aria-disabled]{background:var(--muted);cursor:default}.button[aria-disabled]:hover{transform:none;background:var(--muted)}
+.preview>video{width:100%;height:auto;display:block;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 60px -30px rgba(32,32,35,.35);background:#f6f5f1}
+@media(max-width:700px){.preview>video{border-radius:8px}}

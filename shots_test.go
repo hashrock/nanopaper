@@ -162,7 +162,7 @@ func TestShots(t *testing.T) {
 	if os.Getenv("SHOTS") == "" {
 		t.Skip("SHOTS is not set")
 	}
-	// The whole: three pages of a storyboard.
+	// Three pages of a storyboard.
 	a := newApp()
 	tt := ui.NewTester(a.layout, 1280, 860)
 	sb := storyboard()
@@ -173,7 +173,6 @@ func TestShots(t *testing.T) {
 	a.afterChange()
 	a.view = View{TX: 110, TY: 60, Zoom: 1}
 	a.showZoom()
-	shot(t, tt, "screenshot.png")
 
 	// Pages being edited, the middle one selected.
 	a.startBoards()
