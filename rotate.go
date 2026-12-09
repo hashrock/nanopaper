@@ -122,7 +122,8 @@ func (a *app) paintTurned(p *ui.Painter, r ui.Rect, body func(r ui.Rect)) {
 	saved := a.view
 	a.view.TX -= x0
 	a.view.TY -= y0
-	defer func() { a.view = saved }()
+	a.turnOff = ui.Point{X: x0, Y: y0}
+	defer func() { a.view, a.turnOff = saved, ui.Point{} }()
 	// Painted so, (x, y) lands at r's corner plus it; turned about that
 	// corner, at r's corner plus it turned.
 	p.Transform(ui.Rotation(a.angle*180/math.Pi).Around(r.X, r.Y), func() { body(box) })

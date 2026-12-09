@@ -109,6 +109,33 @@ func TestBothFingersNoJump(t *testing.T) {
 	}
 }
 
+// TestSecondFingerLate: a finger panning, turned, and a second landing,
+// whose press MyGo moves to the window's corner and cancels before the
+// system tells of the second finger: the view stays (it jumped there).
+func TestSecondFingerLate(t *testing.T) {
+	a := newApp()
+	a.pencilOnly.Set(1) // fingers pan, the pencil drawing
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	a.angle = 1.316
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	a.fingers([]pencil.Finger{{ID: 1, X: 300, Y: 600}})
+	ev(ui.PointerPress, 300, 560)
+	ev(ui.PointerMove, 320, 565)
+	if !a.panning {
+		t.Fatal("a finger does not pan")
+	}
+	v := a.view
+	b := a.canvas.Bounds()
+	ev(ui.PointerMove, -b.X, -b.Y)
+	ev(ui.PointerCancel, -b.X, -b.Y)
+	if a.view != v {
+		t.Errorf("the view jumped to %+v from %+v", a.view, v)
+	}
+}
+
 // TestFingerDraws: at first a finger draws; a second finger landing takes
 // what it began away, and the fingers move the view. A pencil seen, fingers
 // pan from then on.
@@ -161,5 +188,34 @@ func TestFingerDraws(t *testing.T) {
 	a.pencilSamples([]pencil.Sample{{X: 520, Y: 520, Pressure: 0.5, Phase: pencil.Ended}})
 	if a.pencilOnly.Peek() != 0 {
 		t.Error("the pencil takes over again after fingers were chosen")
+	}
+}
+
+// TestEraseCanceled: a finger erasing, a second landing cancels it: the
+// strokes it took come back, and nothing is left to undo.
+func TestEraseCanceled(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	a.doc.Add(&Stroke{Size: 3, Flow: 1.1, Pts: []Point{{100, 300, 0.5}, {700, 300, 0.5}}})
+	a.afterChange()
+	undos := len(a.doc.undo)
+	a.tool.Set(int(ToolEraser))
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	a.fingers([]pencil.Finger{{ID: 1, X: 400, Y: 280}})
+	ev(ui.PointerPress, 400, 280)
+	ev(ui.PointerMove, 400, 320)
+	if !a.doc.Strokes[0].deleted {
+		t.Fatal("the finger erased nothing")
+	}
+	a.fingers([]pencil.Finger{{ID: 1, X: 400, Y: 320}, {ID: 2, X: 500, Y: 320}})
+	ev(ui.PointerCancel, -1e6, -1e6)
+	if a.doc.Strokes[0].deleted {
+		t.Error("the stroke stays erased after the erase was canceled")
+	}
+	if len(a.doc.undo) != undos {
+		t.Errorf("%d actions to undo, %d before", len(a.doc.undo), undos)
 	}
 }

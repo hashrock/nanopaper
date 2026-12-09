@@ -307,6 +307,34 @@ func (s *Stroke) countSegs() int {
 	return c
 }
 
+// settled returns the end, in segs, of the segments of the stroke being
+// drawn that no sample to come changes: those before the intervals that
+// reach its last three samples (grow).
+func (s *Stroke) settled() int {
+	from := len(s.Pts) - 3
+	if s.live == nil || from <= 0 || from > len(s.live.ends) {
+		return 0
+	}
+	return s.live.ends[from-1]
+}
+
+// tailSegs returns the segments of the stroke being drawn after stable
+// (settled), with the predicted samples extra at its end: built from the
+// samples the curve there needs, not the whole stroke.
+func (s *Stroke) tailSegs(stable int, extra []Point) []float32 {
+	if len(extra) == 0 {
+		return s.segs[stable:]
+	}
+	from := len(s.Pts) - 3
+	if stable == 0 || from <= 0 {
+		return s.withTail(extra).segs[stable:]
+	}
+	t := &Stroke{Brush: s.Brush, Size: s.Size, Flow: s.Flow, live: &liveBuild{}}
+	t.Pts = append(append(make([]Point, 0, 4+len(extra)), s.Pts[from-1:]...), extra...)
+	t.buildFrom(0)
+	return t.segs[t.live.ends[0]:]
+}
+
 // withTail returns a copy of the stroke being drawn with extra samples at
 // its end (the predicted ones), built from its own segments.
 func (s *Stroke) withTail(extra []Point) *Stroke {

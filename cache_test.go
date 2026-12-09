@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"math"
 	"testing"
 	"time"
 
@@ -120,5 +121,138 @@ func TestCacheZoom(t *testing.T) {
 	tt.Frame()
 	if n, worst := diff(got, tt.Image()); n > 0 {
 		t.Errorf("%d pixels differ from drawing everything anew (by up to %d)", n, worst)
+	}
+}
+
+// TestCacheSameTiles: a tile marked to draw again but with the strokes it
+// shows, at the zoom it shows them, is not drawn: a stroke added and erased
+// between two frames, many changes at once, a zoom away and back.
+func TestCacheSameTiles(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 400, 300)
+	tt.SetScale(2)
+	for _, s := range sketchDoc(300).Strokes {
+		a.doc.Add(s)
+	}
+	a.view = View{Zoom: 0.15}
+	a.canvas.Repaint()
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	before := a.cache.tilesDrawn
+	st := &Stroke{Size: 3, Flow: 1.1, Pts: []Point{{100, 100, 0.5}, {1500, 900, 0.8}}}
+	a.doc.Add(st)
+	a.doc.setDeleted(st, true)
+	a.canvas.Repaint()
+	tt.Frame()
+	if n := a.cache.tilesDrawn - before; n != 0 {
+		t.Errorf("a stroke added and erased between two frames: %d tiles drawn", n)
+	}
+
+	// Many changes at once (dirtyAll), each brought back.
+	var flipped []*Stroke
+	for _, s := range a.doc.Strokes {
+		if !s.deleted && len(flipped) < 300 {
+			a.doc.setDeleted(s, true)
+			flipped = append(flipped, s)
+		}
+	}
+	for _, s := range flipped {
+		a.doc.setDeleted(s, false)
+	}
+	a.canvas.Repaint()
+	tt.Frame()
+	if n := a.cache.tilesDrawn - before; n != 0 {
+		t.Errorf("many changes undone: %d tiles drawn", n)
+	}
+
+	// Away and back: the tiles not shown between draw nothing.
+	saved := a.view
+	a.view = View{Zoom: saved.Zoom * 3, TX: -3000, TY: -3000} // other tiles
+	a.canvas.Repaint()
+	tt.Frame()
+	tt.Advance(time.Second)
+	mid := a.cache.tilesDrawn
+	a.view = saved
+	a.canvas.Repaint()
+	tt.Frame()
+	tt.Advance(time.Second)
+	shown := 0
+	for _, tl := range a.cache.tiles {
+		if tl.seen == a.cache.frame {
+			shown++
+		}
+	}
+	if n := a.cache.tilesDrawn - mid; n != 0 {
+		t.Errorf("back at the zoom before: %d of %d tiles drawn", n, shown)
+	}
+	got := tt.Image()
+	for _, tl := range a.cache.tiles {
+		tl.drawn = nil
+	}
+	a.cache.invalidateAll()
+	a.canvas.Repaint()
+	tt.Frame()
+	if n, worst := diff(got, tt.Image()); n > 0 {
+		t.Errorf("%d pixels differ from drawing everything anew (by up to %d)", n, worst)
+	}
+}
+
+// TestCacheDiagonal: a stroke across tiles both ways draws again the tiles
+// it crosses, not every tile of its bounds; and shows as drawing
+// everything anew does.
+func TestCacheDiagonal(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 1024, 1024)
+	a.canvas.Repaint()
+	tt.Frame()
+	b := a.canvas.Bounds()
+	// Across the tile of the bottom left, the top left and the top right,
+	// passing the bottom right one by.
+	st := &Stroke{Size: 3, Flow: 1.1, Pts: []Point{{300 - b.X, 700 - b.Y, 0.8}, {700 - b.X, 300 - b.Y, 0.8}}}
+	before := a.cache.tilesDrawn
+	a.doc.Add(st)
+	a.canvas.Repaint()
+	tt.Frame()
+	if n := a.cache.tilesDrawn - before; n != 3 {
+		t.Errorf("%d tiles drawn for a stroke across 3", n)
+	}
+	got := tt.Image()
+	for _, tl := range a.cache.tiles {
+		tl.drawn = nil
+	}
+	a.cache.invalidateAll()
+	a.canvas.Repaint()
+	tt.Frame()
+	if n, worst := diff(got, tt.Image()); n > 0 {
+		t.Errorf("%d pixels differ from drawing everything anew (by up to %d)", n, worst)
+	}
+}
+
+// TestLiveDraw draws a long stroke a sample a frame: each frame makes
+// instances of the segments the sample changed, not of the whole stroke.
+func TestLiveDraw(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	a.begin(ui.Point{X: 100, Y: 300}, 0.5)
+	worst := 0
+	for i := 1; i <= 400; i++ {
+		before := a.liveDraw.held.built + a.liveDraw.tail.built
+		a.move(ui.Point{X: 100 + float32(i), Y: 300 + 50*float32(math.Sin(float64(i)/20))}, 0.5)
+		a.canvas.Repaint()
+		tt.Frame()
+		worst = max(worst, a.liveDraw.held.built+a.liveDraw.tail.built-before)
+	}
+	segs := len(a.cur.segs) / 8
+	if worst > 50 || segs < 200 {
+		t.Errorf("a frame made instances of %d segments, of a stroke of %d", worst, segs)
+	}
+	a.end(ui.Point{X: 500, Y: 300}, false)
+	if a.liveDraw.s != nil {
+		tt.Frame()
+	}
+	if len(a.doc.Strokes) != 1 {
+		t.Fatalf("%d strokes", len(a.doc.Strokes))
 	}
 }

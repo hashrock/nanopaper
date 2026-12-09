@@ -34,6 +34,7 @@ type target struct {
 type batch struct {
 	rects []ui.Rect
 	data  []float32
+	built int // segments made into instances, for tests
 }
 
 func (b *batch) reset() {
@@ -42,6 +43,12 @@ func (b *batch) reset() {
 }
 
 func (b *batch) flush(p *ui.Painter, t target) {
+	b.draw(p, t)
+	b.reset()
+}
+
+// draw draws the instances, keeping them.
+func (b *batch) draw(p *ui.Painter, t target) {
 	if len(b.rects) == 0 {
 		return
 	}
@@ -55,7 +62,6 @@ func (b *batch) flush(p *ui.Painter, t target) {
 			Stride: stride,
 		}, shader.Options{Values: vals})
 	}
-	b.reset()
 }
 
 var (
@@ -75,16 +81,25 @@ func (b *batch) addStroke(s *Stroke, t target) {
 	if len(s.segs) == 0 {
 		return
 	}
+	b.addSegs(s, s.level(t.zoom*t.unitPx, lodPx), t)
+}
+
+// Level of detail: segments shorter than lodPx device pixels merge into
+// one instance with their neighbours, unless the chord would stray from
+// them by more than a quarter pixel (at corners), so a drawing seen whole
+// costs about as much as its outline on screen, not its samples.
+const lodPx = 4
+
+// minRadiusPx is the radius, in device pixels, a thinner line is widened
+// (and lightened) to.
+const minRadiusPx = 0.7
+
+// addSegs appends the instances of segs, segments of s.
+func (b *batch) addSegs(s *Stroke, segs []float32, t target) {
+	b.built += len(segs) / 8
 	px := t.zoom * t.unitPx // device pixels per world unit
-	minR := 0.7 / px        // thinner than this, a line is widened and lightened
-	// Level of detail: segments shorter than lodPx device pixels merge
-	// into one instance with their neighbours, unless the chord would
-	// stray from them by more than a quarter pixel (at corners), so a
-	// drawing seen whole costs about as much as its outline on screen,
-	// not its samples.
-	const lodPx = 4
+	minR := minRadiusPx / px
 	lod2 := sq(lodPx / px)
-	segs := s.level(px, lodPx)
 	n := len(segs) / 8
 	b.rects = slices.Grow(b.rects, n)
 	b.data = slices.Grow(b.data, n*stride)
@@ -180,6 +195,12 @@ type tile struct {
 	seen  int // last frame it showed in
 	// strokes are the strokes over it, while it is drawn.
 	strokes []*Stroke
+	// drawn are the strokes it was drawn with, at drawnZoom: a tile to
+	// draw again with the same strokes at the same zoom is drawn as it is
+	// already (a stroke added and erased between two frames, many changes
+	// marking every tile, a zoom away and back).
+	drawn     []*Stroke
+	drawnZoom float32
 }
 
 const tileSize = 512
@@ -269,10 +290,16 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 // one pass over the strokes sorts them into the tiles they cross, then
 // each tile draws its own.
 func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32) {
-	c.tilesDrawn += len(stale)
 	sortIntoTiles(stale, strokes, z)
 	for _, tl := range stale {
 		tl.valid = true
+		if tl.drawnZoom == z && slices.Equal(tl.drawn, tl.strokes) {
+			clear(tl.strokes)
+			tl.strokes = tl.strokes[:0]
+			continue
+		}
+		c.tilesDrawn++
+		tl.drawn, tl.drawnZoom = append(tl.drawn[:0], tl.strokes...), z
 		t := tl.target(z)
 		tl.cv.Draw(p, func(cp *ui.Painter) {
 			c.b.reset()
@@ -284,6 +311,43 @@ func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z flo
 		clear(tl.strokes)
 		tl.strokes = tl.strokes[:0]
 	}
+}
+
+// liveDraw draws the stroke being drawn each frame, making instances only
+// of what changed since the frame before: the segments no sample to come
+// changes (Stroke.settled) are kept as instances, and those after them,
+// and the predicted samples', made anew. Drawn as two batches, the stroke
+// is the same as drawn whole, as the segments' darkness multiplies.
+type liveDraw struct {
+	s    *Stroke
+	t    target
+	done int   // floats of s.segs held as instances
+	held batch // their instances
+	tail batch
+}
+
+func (l *liveDraw) draw(p *ui.Painter, s *Stroke, predicted []Point, t target) {
+	stable := s.settled()
+	if l.s != s || l.t != t || stable < l.done {
+		l.s, l.t, l.done = s, t, 0
+		l.held.reset()
+	}
+	if stable > l.done {
+		l.held.addSegs(s, s.segs[l.done:stable], t)
+		l.done = stable
+	}
+	l.tail.reset()
+	l.tail.addSegs(s, s.tailSegs(stable, predicted), t)
+	l.held.draw(p, t)
+	l.tail.draw(p, t)
+}
+
+// stop lets the stroke drawn go.
+func (l *liveDraw) stop() {
+	l.s = nil
+	l.done = 0
+	l.held.reset()
+	l.tail.reset()
 }
 
 // target is where a tile draws, at z device pixels per world unit.
@@ -315,6 +379,12 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 		b := s.bounds
 		i0, i1 := int32(floor32(b.X0*k)), int32(floor32(b.X1*k))
 		j0, j1 := int32(floor32(b.Y0*k)), int32(floor32(b.Y1*k))
+		if i0 != i1 && j0 != j1 {
+			// Across tiles both ways: only those its segments cross, not
+			// every one of its bounds, as a line across a tile's corner.
+			addBySegments(idx, s, z)
+			continue
+		}
 		if int(i1-i0+1)*int(j1-j0+1) > len(tiles) {
 			for _, tl := range tiles {
 				if tl.i >= i0 && tl.i <= i1 && tl.j >= j0 && tl.j <= j1 {
@@ -326,6 +396,30 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 		for j := j0; j <= j1; j++ {
 			for i := i0; i <= i1; i++ {
 				if tl := idx[[2]int32{i, j}]; tl != nil {
+					tl.strokes = append(tl.strokes, s)
+				}
+			}
+		}
+	}
+}
+
+// addBySegments adds s to the tiles of idx its segments can paint, at z
+// device pixels per world unit: each segment's box grown by its radius, by
+// the radius a thin line is widened to, and by pixels for the snapping of
+// the quads and the merging of segments drawing far out.
+func addBySegments(idx map[[2]int32]*tile, s *Stroke, z float32) {
+	k := z / tileSize
+	pad := (minRadiusPx + 3) / z
+	segs := s.segs
+	for i := 0; i+8 <= len(segs); i += 8 {
+		g := segs[i : i+8]
+		m := max(g[4], g[5]) + pad
+		i0, i1 := int32(floor32((min(g[0], g[2])-m)*k)), int32(floor32((max(g[0], g[2])+m)*k))
+		j0, j1 := int32(floor32((min(g[1], g[3])-m)*k)), int32(floor32((max(g[1], g[3])+m)*k))
+		for j := j0; j <= j1; j++ {
+			for i := i0; i <= i1; i++ {
+				tl := idx[[2]int32{i, j}]
+				if tl != nil && (len(tl.strokes) == 0 || tl.strokes[len(tl.strokes)-1] != s) {
 					tl.strokes = append(tl.strokes, s)
 				}
 			}

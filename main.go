@@ -30,7 +30,9 @@ type app struct {
 	view  View
 	cache cache
 	live  batch
-	saver *saver
+	// liveDraw draws the stroke being drawn.
+	liveDraw liveDraw
+	saver    *saver
 
 	canvas ui.Element
 
@@ -85,6 +87,10 @@ type app struct {
 	erasing    []int
 	eraserAt   ui.Point
 	showEraser bool
+	// turnOff is where paintTurned moved the canvas's corner to, in the
+	// unturned view, while it paints the turned world: a point of the
+	// unturned view paints at the rectangle's corner less it.
+	turnOff ui.Point
 
 	// Panning with a finger, the middle button or Space held.
 	panning   bool
@@ -363,13 +369,9 @@ func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
 			unitPx: p.Scale(),
 			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
 		}
-		live := a.cur
-		if len(a.predicted) > 0 {
-			live = live.withTail(a.predicted)
-		}
-		a.live.reset()
-		a.live.addStroke(live, t)
-		a.live.flush(p, t)
+		a.liveDraw.draw(p, a.cur, a.predicted, t)
+	} else if a.liveDraw.s != nil {
+		a.liveDraw.stop()
 	}
 
 	a.paintBoards(p, r)
@@ -377,7 +379,7 @@ func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
 
 	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser {
 		var c ui.Path
-		c.Circle(r.X+a.eraserAt.X, r.Y+a.eraserAt.Y, a.eraserRadius())
+		c.Circle(r.X-a.turnOff.X+a.eraserAt.X, r.Y-a.turnOff.Y+a.eraserAt.Y, a.eraserRadius())
 		p.StrokePath(&c, 1, s.RGBA(0, 0, 0, 0.5))
 	}
 }
@@ -417,14 +419,14 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		}
 	case ui.PointerMove:
 		if a.bd.on && ev.Pointer == ui.PointerTouch {
-			if letGoAway(pt) || a.fingersDown >= 2 {
+			if a.letGoAway(ev) || a.fingersDown >= 2 {
 				return
 			}
 			a.move(pt, 0.5)
 			return
 		}
 		if a.panning {
-			if letGoAway(pt) || a.two.on || ev.Pointer == ui.PointerTouch && a.fingersDown >= 2 {
+			if a.letGoAway(ev) || a.two.on || ev.Pointer == ui.PointerTouch && a.fingersDown >= 2 {
 				// A press MyGo cancels, as a second finger goes down, is
 				// moved off before it ends (far off the window, or to its
 				// corner as both land at once): no pan while more than one
@@ -442,7 +444,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		if ev.Pointer == ui.PointerTouch {
 			// A finger drawing, while it is the only one: MyGo moves a press
 			// it is about to cancel off the window, or to its corner.
-			if a.touchDrawing && !letGoAway(pt) && a.fingersDown < 2 {
+			if a.touchDrawing && !a.letGoAway(ev) && a.fingersDown < 2 {
 				a.move(pt, 0.5)
 			}
 			return
@@ -455,7 +457,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		}
 		if a.panning {
 			a.panning = false
-			if a.boardMode.Peek() && !letGoAway(pt) && abs32(pt.X-a.panStart.X)+abs32(pt.Y-a.panStart.Y) < 6 {
+			if a.boardMode.Peek() && !a.letGoAway(ev) && abs32(pt.X-a.panStart.X)+abs32(pt.Y-a.panStart.Y) < 6 {
 				// A finger tapping off the pages: none selected.
 				a.boardSel.Set(-1)
 				a.canvas.Repaint()
@@ -479,10 +481,18 @@ func (a *app) pointer(ev ui.PointerEvent) {
 	}
 }
 
-// letGoAway reports whether pt is where MyGo lets a canceled press go:
-// far off any window.
-func letGoAway(pt ui.Point) bool {
-	return pt.X < -1e5 || pt.Y < -1e5 || pt.X > 1e5 || pt.Y > 1e5
+// letGoAway reports whether ev is where MyGo lets a canceled press go, as
+// a second finger lands: far off any window, or, where that is held to the
+// window, at its corner.
+func (a *app) letGoAway(ev ui.PointerEvent) bool {
+	if ev.X < -1e5 || ev.Y < -1e5 || ev.X > 1e5 || ev.Y > 1e5 {
+		return true
+	}
+	if ev.Pointer != ui.PointerTouch || !a.canvas.Valid() {
+		return false
+	}
+	b := a.canvas.Bounds()
+	return abs32(ev.X+b.X) < 0.5 && abs32(ev.Y+b.Y) < 0.5
 }
 
 func (a *app) pressureOf(ev ui.PointerEvent) float32 {
@@ -495,7 +505,11 @@ func (a *app) pressureOf(ev ui.PointerEvent) float32 {
 
 func (a *app) hover(x, y float32) {
 	if Tool(a.tool.Peek()) == ToolEraser {
-		a.eraserAt, a.showEraser = ui.Point{X: x, Y: y}, true
+		if a.erasing != nil {
+			// Erasing: the eraser goes where the strokes are erased.
+			return
+		}
+		a.eraserAt, a.showEraser = a.unturn(x, y), true
 		a.canvas.Repaint()
 	}
 }
@@ -588,6 +602,11 @@ func (a *app) end(pt ui.Point, canceled bool) {
 	}
 	if a.erasing != nil {
 		if canceled {
+			// Nothing erased: the strokes it took come back (a second
+			// finger landing to move the view, say).
+			for _, i := range a.erasing {
+				a.doc.setDeleted(a.doc.Strokes[i], false)
+			}
 			a.erasing = nil
 			a.canvas.Repaint()
 			return

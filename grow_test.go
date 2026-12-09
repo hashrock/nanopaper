@@ -14,6 +14,7 @@ func TestGrow(t *testing.T) {
 	for _, brush := range []Brush{BrushPencil, BrushInk} {
 		live := &Stroke{Brush: brush, Size: 3}
 		x, y := float32(0), float32(0)
+		var prev []float32 // the settled segments, as the sample before left them
 		for i := 0; i < 300; i++ {
 			x += rng.Float32()*8 - 2
 			y += rng.Float32()*8 - 4
@@ -36,6 +37,18 @@ func TestGrow(t *testing.T) {
 			if !slices.Equal(tail.segs, wt.segs) || tail.bounds != wt.bounds {
 				t.Fatalf("brush %d, %d samples: with predicted samples, grown and whole differ", brush, len(live.Pts))
 			}
+			// Drawn live: the settled segments, then the tail made anew.
+			st := live.settled()
+			if got := append(slices.Clone(live.segs[:st]), live.tailSegs(st, pred)...); !slices.Equal(got, wt.segs) {
+				t.Fatalf("brush %d, %d samples: settled and tail differ from whole with predicted samples", brush, len(live.Pts))
+			}
+			if got := append(slices.Clone(live.segs[:st]), live.tailSegs(st, nil)...); !slices.Equal(got, live.segs) {
+				t.Fatalf("brush %d, %d samples: settled and tail differ from whole", brush, len(live.Pts))
+			}
+			if prev != nil && !slices.Equal(live.segs[:len(prev)], prev) {
+				t.Fatalf("brush %d, %d samples: settled segments changed", brush, len(live.Pts))
+			}
+			prev = slices.Clone(live.segs[:st])
 		}
 	}
 }

@@ -138,6 +138,18 @@ git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c8
   部分だけ描く: iPad では MyGo の Metal が画像を全画面に貼るだけで GPU が重く、
   1本指パンで 1 フレーム約 45ms かかる。
 
+## 検証（Quint）
+
+`specs/` に、壊れやすいところを Quint で書いたモデルがある。各ファイルの先頭に、
+確かめる性質と `quint verify` / `quint run` のコマンドを書いてある。`quint verify`
+（Apalache）には Java が要る（`JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home`）。
+
+| モデル | 確かめること |
+|---|---|
+| `touch.qnt` | 指で紙を動かしていて 2 本目が触れても、紙が跳ねない（MyGo と指の数の知らせの順番が前後しても） |
+| `tiles.qnt` | タイルに古い絵が残らない。同じ絵のタイルを描き直さない |
+| `pen.qnt` | ペンで描いている間はタイルを描き直さない。描き終えたら線が通ったタイルだけ描き直す。描いている線は延びた分だけ組み立てる |
+
 ## 計測
 
 ```sh
