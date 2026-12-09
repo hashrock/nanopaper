@@ -10,26 +10,18 @@ go tool mygo dev -platform ios        # iPad / iOS Simulator（-device <名前|U
 go test ./...
 ```
 
-MyGo は main のコミット（`dcb57c9`）にパッチを 2 つ当てたものを、隣のディレクトリ
-`../mygo-hashpaper` から `replace` で使っている。
+MyGo は v1.0.0-beta.8 にパッチを 2 つ当てたものを、隣のディレクトリ `../mygo-patched`
+（MyGo のクローンのワークツリー、ブランチ `hashrock/v1.0.0-beta.8`）から `replace` で使っている。
 
-- v1.0.0-beta.6 では iOS でカスタムシェーダーが描画されない（[egoist/mygo#3104](https://github.com/egoist/mygo/issues/3104)）。
-  main では直っている。
 - render プラグインが iOS では CPU で描く（[egoist/mygo#3130](https://github.com/egoist/mygo/issues/3130)）。
-  ページの書き出しが 1 枚数十秒かかるので、Metal で描くパッチを当てている。
-- iPad で Apple Pencil がスクリブル（手書き入力）に取られ、ペンが筆圧なしのマウスとして届く
-  （[egoist/mygo#3132](https://github.com/egoist/mygo/issues/3132)）。テキスト編集中以外は
-  スクリブルを止め、ペンを `PointerPen` と筆圧つきで届けるパッチを当てている。
+  ページの書き出しが 1 枚数十秒かかるので、Metal で描くパッチ（PR #3133、ブランチ `patch/render-ios-gpu`）を当てている。
+- Metal のパイプラインの特殊化が Mac の GPU でしか効かない。iPad では全部の描画が汎用のパイプラインになり、
+  フレームが 30fps に落ちるので、Apple の GPU（A11 以降）でも特殊化するパッチ（ブランチ `patch/metal-specialize`）を当てている。
 
-パッチは MyGo のクローンのワークツリー（ブランチ `hashpaper-render-ios`）にある:
+beta.6 で iOS でカスタムシェーダーが描かれなかった件（#3104）と、Apple Pencil がスクリブルに取られて
+筆圧なしで届いた件（#3132）は、本家の beta.7・beta.8 で直っている。
 
-```sh
-git -C ../mygo fetch origin
-git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c89f
-# パッチのコミット（39a439b4: #3130、1a066224: #3132）を cherry-pick する
-```
-
-#3130 と #3132 が直ってリリースされたら、`replace` を消して `go get github.com/egoist/mygo@latest` に戻す。
+#3130 が直ってリリースされたら、`replace` を消して `go get github.com/egoist/mygo@latest` に戻す。
 
 ## 操作
 
@@ -99,8 +91,8 @@ git -C ../mygo worktree add -b hashpaper-render-ios ../mygo-hashpaper dcb57c97c8
   元のストロークを消す操作を1つの取り消し単位にする（`Document.Replace`）。こうすると
   取り消し・消しゴム・保存ログに新しい仕組みがいらない。拡大縮小では線幅も同じ倍率にする。
 - **書き出し**（`export.go`）: 対象のストロークのコピーを、render プラグインの
-  `render.Still` でオフスクリーンに描いて PNG にする。Mac では GPU（Metal）で描き、
-  iPad では CPU で描く。範囲はストロークの外接矩形に 16 単位の余白を足したもの。
+  `render.Still` でオフスクリーンに描いて PNG にする。Mac でも iPad でも GPU（Metal）で描く
+  （iPad は MyGo のパッチ、#3130）。範囲はストロークの外接矩形に 16 単位の余白を足したもの。
   解像度は 1 単位 2px で、長辺は 8192px までに抑える。保存先は `Dialog.SaveCopy`
   で選ぶ（Mac は保存ダイアログ、iPad はファイル App のピッカー）。
 - **UI**（`toolbar.go`、`settings.go`）: 片側にツールの縦バー、反対側に倍率・削除・書き出し・その他（設定、すべて消去）。

@@ -5,7 +5,7 @@ go 1.27.3
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.6.0.20261208125228-dcb57c97c89f
+	github.com/egoist/mygo v1.0.0-beta.8
 	golang.org/x/image v0.46.0
 )
 
@@ -23,4 +23,4 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-replace github.com/egoist/mygo => ../mygo-hashpaper
+replace github.com/egoist/mygo => ../mygo-patched
