@@ -1,7 +1,7 @@
 {
   "name": "nanopaper",
   "identifier": "com.hashrock.nanopaper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "copyright": "© 2026 hashrock",
   "out": "build",
   "ios": {
