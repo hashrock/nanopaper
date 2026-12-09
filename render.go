@@ -265,7 +265,7 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 		}
 	}
 	if len(stale) > 0 {
-		c.drawTiles(p, stale, doc.Strokes, z)
+		c.drawTiles(p, stale, doc.ordered(), z)
 	}
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
@@ -304,7 +304,7 @@ func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z flo
 		tl.cv.Draw(p, func(cp *ui.Painter) {
 			c.b.reset()
 			for _, s := range tl.strokes {
-				c.b.addStroke(s, t)
+				c.b.add(cp, s, t)
 			}
 			c.b.flush(cp, t)
 		})
@@ -379,7 +379,7 @@ func sortIntoTiles(tiles []*tile, strokes []*Stroke, z float32) {
 		b := s.bounds
 		i0, i1 := int32(floor32(b.X0*k)), int32(floor32(b.X1*k))
 		j0, j1 := int32(floor32(b.Y0*k)), int32(floor32(b.Y1*k))
-		if i0 != i1 && j0 != j1 {
+		if i0 != i1 && j0 != j1 && s.Brush != BrushFill {
 			// Across tiles both ways: only those its segments cross, not
 			// every one of its bounds, as a line across a tile's corner.
 			addBySegments(idx, s, z)
@@ -513,8 +513,9 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	}
 	o.ok, o.version = true, doc.version
 	wb := emptyRect()
-	for _, s := range doc.Strokes {
-		if !s.deleted && !s.hidden && len(s.Pts) > 0 {
+	shown := doc.ordered()
+	for _, s := range shown {
+		if !s.hidden && len(s.Pts) > 0 {
 			wb = Rect{min(wb.X0, s.bounds.X0), min(wb.Y0, s.bounds.Y0), max(wb.X1, s.bounds.X1), max(wb.Y1, s.bounds.Y1)}
 		}
 	}
@@ -536,9 +537,9 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	t := target{zoom: ppw, ox: -x0 * ppw, oy: -y0 * ppw, unitPx: 1, clip: Rect{0, 0, float32(w), float32(h)}}
 	o.cv.Draw(p, func(cp *ui.Painter) {
 		b.reset()
-		for _, s := range doc.Strokes {
-			if !s.deleted && !s.hidden {
-				b.addStroke(s, t)
+		for _, s := range shown {
+			if !s.hidden {
+				b.add(cp, s, t)
 			}
 		}
 		b.flush(cp, t)

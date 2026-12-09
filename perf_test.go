@@ -99,7 +99,7 @@ func BenchmarkSave(b *testing.B) {
 		path := b.TempDir() + "/" + logName
 		b.Run(fmt.Sprintf("%dk", n/1000), func(b *testing.B) {
 			for b.Loop() {
-				if err := writeLog(path, d.Strokes, nil); err != nil {
+				if err := writeLog(path, d.Strokes, nil, nil); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -114,7 +114,7 @@ func BenchmarkLoad(b *testing.B) {
 	for _, n := range []int{10000, 50000} {
 		d := sketchDoc(n)
 		dir := b.TempDir()
-		if err := writeLog(dir+"/"+logName, d.Strokes, nil); err != nil {
+		if err := writeLog(dir+"/"+logName, d.Strokes, nil, nil); err != nil {
 			b.Fatal(err)
 		}
 		b.Run(fmt.Sprintf("%dk", n/1000), func(b *testing.B) {

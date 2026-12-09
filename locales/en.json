@@ -149,5 +149,29 @@
   "exportSelection": "Export Selection",
   "exportDrawing": "Export Whole Drawing",
   "more": "More",
-  "clearAll": "Clear All"
+  "clearAll": "Clear All",
+  "toolFill": "Lasso Fill (G)",
+  "colorN": "Color {n}",
+  "@colorN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "layers": "Layers",
+  "layerN": "Layer {n}",
+  "@layerN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "hideLayer": "Hide Layer",
+  "showLayer": "Show Layer",
+  "addLayer": "Add Layer",
+  "layerUp": "Move Layer Up",
+  "layerDown": "Move Layer Down",
+  "deleteLayer": "Delete Layer"
 }

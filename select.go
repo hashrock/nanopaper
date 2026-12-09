@@ -56,7 +56,7 @@ func (a *app) setSelection(idx []int) {
 func (a *app) selectAll() {
 	var idx []int
 	for i, st := range a.doc.Strokes {
-		if !st.deleted {
+		if !st.deleted && a.onActive(st) {
 			idx = append(idx, i)
 		}
 	}
@@ -167,7 +167,7 @@ func (a *app) lassoPick(lasso []ui.Point) []int {
 	}
 	var idx []int
 	for i, st := range a.doc.Strokes {
-		if st.deleted || !st.bounds.Intersects(lb) || len(st.Pts) == 0 {
+		if st.deleted || !st.bounds.Intersects(lb) || len(st.Pts) == 0 || !a.onActive(st) {
 			continue
 		}
 		in := 0
@@ -236,7 +236,7 @@ func (a *app) commitTransform() {
 // transformed returns a copy of the stroke at k·w + (tx, ty), its width
 // scaled too.
 func (s *Stroke) transformed(k, tx, ty float32) *Stroke {
-	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Pts: make([]Point, len(s.Pts))}
+	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Layer: s.Layer, Pts: make([]Point, len(s.Pts))}
 	for i, p := range s.Pts {
 		t.Pts[i] = Point{X: p.X*k + tx, Y: p.Y*k + ty, Pressure: p.Pressure}
 	}
@@ -279,7 +279,7 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 		}
 		a.live.reset()
 		for _, i := range a.sel.idx {
-			a.live.addStroke(a.doc.Strokes[i], t)
+			a.live.add(p, a.doc.Strokes[i], t)
 		}
 		a.live.flush(p, t)
 	}

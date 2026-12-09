@@ -23,6 +23,7 @@ const (
 	ToolInk    Tool = 1
 	ToolEraser Tool = 2
 	ToolSelect Tool = 3
+	ToolFill   Tool = 4
 )
 
 type app struct {
@@ -38,6 +39,18 @@ type app struct {
 
 	tool *ui.Signal[int]
 	size *ui.Signal[float64]
+	// color is the palette's color drawn with (color.go).
+	color *ui.Signal[int]
+	// layer is the ID of the layer drawn on; layersVer changes as the
+	// layers might have (layers.go).
+	layer     *ui.Signal[int]
+	layersVer *ui.Signal[int]
+	// layersOpen shows the layers' popover.
+	layersOpen *ui.Signal[bool]
+	// filling is the shape being drawn to fill, in world units; fillLast
+	// its last corner, in DIPs (fill.go).
+	filling  []Point
+	fillLast ui.Point
 	// zoomText and history are what the toolbar shows.
 	zoomText *ui.Signal[string]
 	canUndo  *ui.Signal[bool]
@@ -178,6 +191,10 @@ func newApp() *app {
 		view:         View{Zoom: 1},
 		tool:         ui.NewSignal(int(ToolPencil)),
 		size:         ui.NewSignal(3.0),
+		color:        ui.NewSignal(0),
+		layer:        ui.NewSignal(0),
+		layersVer:    ui.NewSignal(0),
+		layersOpen:   ui.NewSignal(false),
 		zoomText:     ui.NewSignal("100%"),
 		pencilSmooth: ui.NewSignal(0),
 		docName:      ui.NewSignal(""),
@@ -298,6 +315,7 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyB, func() { a.tool.Set(int(ToolInk)) })
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
 	ui.Shortcut(0, ui.KeyV, func() { a.tool.Set(int(ToolSelect)) })
+	ui.Shortcut(0, ui.KeyG, func() { a.tool.Set(int(ToolFill)) })
 	ui.Shortcut(0, ui.KeyF, func() {
 		if a.boardMode.Peek() {
 			a.stopBoards()
@@ -372,6 +390,12 @@ func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
 		a.liveDraw.draw(p, a.cur, a.predicted, t)
 	} else if a.liveDraw.s != nil {
 		a.liveDraw.stop()
+	}
+	if a.filling != nil {
+		a.paintFilling(p, target{
+			zoom: v.Zoom, ox: r.X + v.TX, oy: r.Y + v.TY, unitPx: p.Scale(),
+			clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
+		})
 	}
 
 	a.paintBoards(p, r)
@@ -526,6 +550,11 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 		a.selBegin(pt)
 		return
 	}
+	if tool == ToolFill {
+		a.showActiveLayer()
+		a.fillBegin(pt)
+		return
+	}
 	if tool == ToolEraser {
 		a.erasing = a.erasing[:0]
 		a.eraserAt, a.showEraser = pt, true
@@ -533,14 +562,16 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 		a.canvas.Repaint()
 		return
 	}
+	a.showActiveLayer()
 	size := float32(a.size.Peek())
-	st := &Stroke{Size: size, Color: [3]float32{0.13, 0.13, 0.15}, Flow: 1.1}
+	st := &Stroke{Size: size, Flow: 1.1, Layer: a.activeLayer()}
 	switch {
 	case tool == ToolInk:
-		st.Brush, st.Color, st.Flow = BrushInk, [3]float32{0.05, 0.05, 0.08}, 8
+		st.Brush, st.Flow = BrushInk, 8
 	case a.pencilSmooth.Peek() == 1:
 		st.Brush = BrushPencilSmooth
 	}
+	st.Color = colorOf(a.color.Peek(), st.Brush)
 	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	st.Pts = append(st.Pts, Point{x, y, pressure})
@@ -556,6 +587,10 @@ func (a *app) move(pt ui.Point, pressure float32) {
 	}
 	if Tool(a.tool.Peek()) == ToolSelect {
 		a.selMove(pt)
+		return
+	}
+	if a.filling != nil {
+		a.fillMove(pt)
 		return
 	}
 	if Tool(a.tool.Peek()) == ToolEraser {
@@ -598,6 +633,10 @@ func (a *app) end(pt ui.Point, canceled bool) {
 	}
 	if a.sel.xf || a.sel.lasso != nil {
 		a.selEnd(canceled)
+		return
+	}
+	if a.filling != nil {
+		a.fillEnd(canceled)
 		return
 	}
 	if a.erasing != nil {
@@ -643,7 +682,7 @@ func (a *app) eraseAt(pt ui.Point) {
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	rad := a.eraserRadius() / a.view.Zoom
 	for i, st := range a.doc.Strokes {
-		if !st.deleted && st.hit(x, y, rad) {
+		if !st.deleted && st.hit(x, y, rad) && a.onActive(st) {
 			a.doc.setDeleted(st, true)
 			a.erasing = append(a.erasing, i)
 		}
@@ -663,6 +702,8 @@ func (a *app) eraseAlong(p0, p1 ui.Point) {
 }
 
 func (a *app) afterChange() {
+	a.layersVer.Update(func(v int) int { return v + 1 })
+	a.activeLayer()
 	a.pageCount.Set(len(a.doc.Boards))
 	if a.boardSel.Peek() >= len(a.doc.Boards) {
 		a.boardSel.Set(-1)

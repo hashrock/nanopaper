@@ -113,6 +113,7 @@ func (a *app) controls(toolsRight bool) {
 			{ToolPencil, iconPencil, locales.ToolPencil},
 			{ToolInk, iconPen, locales.ToolPen},
 			{ToolEraser, iconEraser, locales.ToolEraser},
+			{ToolFill, iconFill, locales.ToolFill},
 			{ToolSelect, iconLasso, locales.ToolSelect},
 		} {
 			iconButton(t.icon, t.name()).
@@ -124,10 +125,11 @@ func (a *app) controls(toolsRight bool) {
 			Checked(sizeOpen).
 			OnClick(func() { sizeOpen.Set(!sizeOpen.Peek()) }).
 			Children(func() {
-				// A dot as wide as the line, within the button.
-				ui.Box().Style(s.Radius(99), s.Background(ink), s.Dynamic(func() s.Attr {
+				// A dot as wide as the line, in its color, within the button.
+				ui.Box().Style(s.Radius(99), s.Dynamic(func() s.Attr {
 					d := float32(4 + a.size.Get()*0.7)
-					return s.Of(s.Width(d), s.Height(d))
+					return s.Of(s.Width(d), s.Height(d), s.Background(swatchColor(a.color.Get())),
+						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.18)))
 				}))
 			})
 		ui.Popover(size, sizeOpen, func(p ui.Element) {
@@ -140,7 +142,10 @@ func (a *app) controls(toolsRight bool) {
 				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(12))
 				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).Label(locales.PencilTexture())
 			})
+			ui.Box().Style(rule, s.Width(s.Fill), s.Margin(0))
+			a.paletteGrid()
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
+		a.layersButton(sizeSide)
 		if a.touchscreen {
 			// Fingers draw (lit), or pan with the pencil drawing.
 			ui.Box().Style(rule)

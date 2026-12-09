@@ -68,7 +68,7 @@ func TestPages(t *testing.T) {
 	}
 	// Compacted, the log keeps them, once.
 	sv := &saver{dir: dir}
-	sv.Compact(d.Strokes, d.Boards)
+	sv.Compact(d.Strokes, d.Boards, nil)
 	sv.flush()
 	d2, _, compact2 := load(dir)
 	if !slices.Equal(d2.Boards, want) || compact2 {

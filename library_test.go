@@ -17,7 +17,7 @@ import (
 func TestLibrary(t *testing.T) {
 	dir := t.TempDir()
 	old := []*Stroke{{Size: 3, Flow: 1.1, Pts: []Point{{10, 10, 0.5}, {90, 40, 0.5}}}}
-	if err := writeLog(filepath.Join(dir, logName), old, nil); err != nil {
+	if err := writeLog(filepath.Join(dir, logName), old, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	a := newApp()

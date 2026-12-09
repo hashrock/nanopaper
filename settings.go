@@ -30,6 +30,8 @@ type settings struct {
 	// PencilSeen says a pencil was used, which sets it once.
 	PencilOnly bool `json:"pencilOnly,omitempty"`
 	PencilSeen bool `json:"pencilSeen,omitempty"`
+	// Color is the palette's color drawn with (color.go).
+	Color int `json:"color,omitempty"`
 	// Current is the drawing open (library.go).
 	Current string `json:"current,omitempty"`
 }
@@ -67,6 +69,7 @@ func (a *app) settingsNow() settings {
 		Current:      a.current,
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
+		Color:        a.color.Peek(),
 	}
 }
 
@@ -94,6 +97,9 @@ func (a *app) applySettings(st settings) {
 	}
 	a.pencilOnly.Set(only)
 	a.pencilSeen = st.PencilSeen
+	if st.Color >= 0 && st.Color < len(palette) {
+		a.color.Set(st.Color)
+	}
 }
 
 var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24), s.Wrap(true))

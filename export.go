@@ -49,8 +49,8 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 		ppw *= exportMax / long
 	}
 	j := exportJob{area: area, ppw: ppw, name: name}
-	for _, st := range a.doc.Strokes {
-		if st.deleted || len(st.Pts) == 0 || !st.bounds.Intersects(area) {
+	for _, st := range a.doc.ordered() {
+		if len(st.Pts) == 0 || !st.bounds.Intersects(area) {
 			continue
 		}
 		j.strokes = append(j.strokes, copyStroke(st))
@@ -60,7 +60,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 
 // copyStroke is a stroke as st, built, to draw while st changes.
 func copyStroke(st *Stroke) *Stroke {
-	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Pts: st.Pts}
+	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Layer: st.Layer, Pts: st.Pts}
 	c.build()
 	return c
 }
@@ -71,15 +71,14 @@ func (a *app) export() {
 		return
 	}
 	var src []*Stroke
-	if a.sel.any() {
-		for _, i := range a.sel.idx {
-			src = append(src, a.doc.Strokes[i])
-		}
-	} else {
-		for _, st := range a.doc.Strokes {
-			if !st.deleted && len(st.Pts) > 0 {
-				src = append(src, st)
-			}
+	// In the order they draw: the selection's, as they are on its layer.
+	in := map[*Stroke]bool{}
+	for _, i := range a.sel.idx {
+		in[a.doc.Strokes[i]] = true
+	}
+	for _, st := range a.doc.ordered() {
+		if len(st.Pts) > 0 && (!a.sel.any() || in[st]) {
+			src = append(src, st)
 		}
 	}
 	if len(src) == 0 {
@@ -253,7 +252,7 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32) (*image.RGBA, error) 
 				t := target{zoom: ppw, ox: r.X + ox, oy: r.Y + oy, unitPx: p.Scale(), clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}}
 				var b batch
 				for _, st := range strokes {
-					b.addStroke(st, t)
+					b.add(p, st, t)
 				}
 				b.flush(p, t)
 			})

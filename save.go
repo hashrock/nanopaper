@@ -26,6 +26,13 @@ import (
 //	erase   ('D') index:uvarint    the stroke at index is erased
 //	restore ('U') index:uvarint    ... brought back
 //	boards  ('A') n:uvarint n × (x y w h: 4×f32)   the pages from now on
+//	layers  ('L') n:uvarint n × (id:uvarint flags:byte)  the layers from
+//	              now on, bottom to top; flags 1: hidden
+//
+// A stroke's record may go on past its samples: layer:uvarint, the ID of
+// its layer (else 0). Its brush 3 is a fill, its samples the corners.
+// Versions before ignore what follows the samples and records of kinds
+// they do not know.
 //
 // Positions are in 1/256 world units, each a delta from the one before
 // (the first from 0), pressure in 1/255; indexes count the strokes from
@@ -60,6 +67,9 @@ func appendStrokeRecord(b []byte, s *Stroke) []byte {
 		qx, qy = x, y
 		p = append(p, byte(math.Round(float64(min(max(pt.Pressure, 0), 1))*255)))
 	}
+	if s.Layer != 0 {
+		p = binary.AppendUvarint(p, uint64(s.Layer))
+	}
 	b = append(b, 'S')
 	b = binary.AppendUvarint(b, uint64(len(p)))
 	return append(b, p...)
@@ -87,6 +97,43 @@ func appendBoardsRecord(b []byte, boards []Board) []byte {
 	b = append(b, 'A')
 	b = binary.AppendUvarint(b, uint64(len(p)))
 	return append(b, p...)
+}
+
+func appendLayersRecord(b []byte, ls []Layer) []byte {
+	p := binary.AppendUvarint(nil, uint64(len(ls)))
+	for _, l := range ls {
+		p = binary.AppendUvarint(p, uint64(l.ID))
+		var flags byte
+		if l.Hidden {
+			flags |= 1
+		}
+		p = append(p, flags)
+	}
+	b = append(b, 'L')
+	b = binary.AppendUvarint(b, uint64(len(p)))
+	return append(b, p...)
+}
+
+func decodeLayers(p []byte) ([]Layer, error) {
+	bad := errors.New("bad layers record")
+	n, k := binary.Uvarint(p)
+	if k <= 0 || n > uint64(len(p)) {
+		return nil, bad
+	}
+	p = p[k:]
+	ls := make([]Layer, 0, n)
+	for range n {
+		id, k := binary.Uvarint(p)
+		if k <= 0 || k >= len(p) {
+			return nil, bad
+		}
+		ls = append(ls, Layer{ID: int(id), Hidden: p[k]&1 != 0})
+		p = p[k+1:]
+	}
+	if len(ls) == 0 {
+		return nil, nil
+	}
+	return ls, nil
 }
 
 func decodeBoards(p []byte) ([]Board, error) {
@@ -132,17 +179,22 @@ func decodeStroke(p []byte) (*Stroke, error) {
 		p = p[k1+k2+1:]
 		s.Pts = append(s.Pts, Point{float32(qx) / posQuantum, float32(qy) / posQuantum, float32(pr) / 255})
 	}
+	if len(p) > 0 {
+		if l, k := binary.Uvarint(p); k > 0 {
+			s.Layer = int(l)
+		}
+	}
 	return s, nil
 }
 
 // readLog reads a log: the strokes in it, erased or not, the pages last
 // set, and whether it erased any or set the pages more than once (which
 // compacting would leave out).
-func readLog(data []byte) (strokes []*Stroke, boards []Board, stale bool, err error) {
+func readLog(data []byte) (strokes []*Stroke, boards []Board, layers []Layer, stale bool, err error) {
 	if !bytes.HasPrefix(data, []byte(logMagic)) {
-		return nil, nil, false, errors.New("not a drawing log")
+		return nil, nil, nil, false, errors.New("not a drawing log")
 	}
-	nboards := 0
+	nboards, nlayers := 0, 0
 	p := data[len(logMagic):]
 	for len(p) > 0 {
 		kind := p[0]
@@ -156,27 +208,35 @@ func readLog(data []byte) (strokes []*Stroke, boards []Board, stale bool, err er
 		case 'S':
 			s, err := decodeStroke(rec)
 			if err != nil {
-				return strokes, boards, stale, err
+				return strokes, boards, layers, stale, err
 			}
 			strokes = append(strokes, s)
 		case 'D', 'U':
 			i, k := binary.Uvarint(rec)
 			if k <= 0 || i >= uint64(len(strokes)) {
-				return strokes, boards, stale, errors.New("bad erase record")
+				return strokes, boards, layers, stale, errors.New("bad erase record")
 			}
 			strokes[i].deleted = kind == 'D'
 			stale = true
 		case 'A':
 			b, err := decodeBoards(rec)
 			if err != nil {
-				return strokes, boards, stale, err
+				return strokes, boards, layers, stale, err
 			}
 			boards = b
 			nboards++
 			stale = stale || nboards > 1
+		case 'L':
+			l, err := decodeLayers(rec)
+			if err != nil {
+				return strokes, boards, layers, stale, err
+			}
+			layers = l
+			nlayers++
+			stale = stale || nlayers > 1
 		}
 	}
-	return strokes, boards, stale, nil
+	return strokes, boards, layers, stale, nil
 }
 
 // load reads the drawing in dir: its log, or else the gob file of earlier
@@ -191,7 +251,7 @@ func load(dir string) (doc *Document, view [3]float32, compact bool) {
 	}
 	var strokes []*Stroke
 	if data, err := os.ReadFile(filepath.Join(dir, logName)); err == nil {
-		strokes, doc.Boards, compact, _ = readLog(data)
+		strokes, doc.Boards, doc.Layers, compact, _ = readLog(data)
 	} else if old, v, ok := loadGob(filepath.Join(dir, oldGobName)); ok {
 		strokes, compact = old, true
 		if view[2] == 0 {
@@ -217,6 +277,7 @@ type saver struct {
 	recs   []byte      // records to append
 	full   []*Stroke   // to write the log anew with, first
 	boards []Board     // ... and its pages
+	layers []Layer     // ... and layers
 	view   *[3]float32 // to write
 	f      *os.File    // the log, open to append
 	wake   chan struct{}
@@ -251,9 +312,9 @@ func (sv *saver) viewSame(v [3]float32) bool {
 
 // Compact writes the log anew with strokes and boards, before the records
 // appended after.
-func (sv *saver) Compact(strokes []*Stroke, boards []Board) {
+func (sv *saver) Compact(strokes []*Stroke, boards []Board, layers []Layer) {
 	sv.mu.Lock()
-	sv.full, sv.boards = strokes, boards
+	sv.full, sv.boards, sv.layers = strokes, boards, layers
 	sv.recs = nil
 	sv.mu.Unlock()
 	sv.kick()
@@ -297,7 +358,7 @@ func (sv *saver) flush() {
 		return
 	}
 	sv.mu.Lock()
-	recs, full, boards, view := sv.recs, sv.full, sv.boards, sv.view
+	recs, full, boards, layers, view := sv.recs, sv.full, sv.boards, sv.layers, sv.view
 	sv.recs, sv.full = nil, nil
 	sv.mu.Unlock()
 	if err := os.MkdirAll(sv.dir, 0o755); err != nil {
@@ -309,7 +370,7 @@ func (sv *saver) flush() {
 			sv.f.Close()
 			sv.f = nil
 		}
-		if err := writeLog(path, full, boards); err == nil {
+		if err := writeLog(path, full, boards, layers); err == nil {
 			// The gob file of earlier versions is kept, out of the way.
 			old := filepath.Join(sv.dir, oldGobName)
 			if _, err := os.Stat(old); err == nil {
@@ -343,7 +404,7 @@ func (sv *saver) flush() {
 }
 
 // writeLog writes a log of strokes and boards, in place of the one at path.
-func writeLog(path string, strokes []*Stroke, boards []Board) error {
+func writeLog(path string, strokes []*Stroke, boards []Board, layers []Layer) error {
 	return writeFileAtomic(path, func(w io.Writer) error {
 		bw := bufio.NewWriterSize(w, 1<<20)
 		bw.WriteString(logMagic)
@@ -354,6 +415,9 @@ func writeLog(path string, strokes []*Stroke, boards []Board) error {
 		}
 		if len(boards) > 0 {
 			bw.Write(appendBoardsRecord(nil, boards))
+		}
+		if len(layers) > 0 {
+			bw.Write(appendLayersRecord(nil, layers))
 		}
 		return bw.Flush()
 	})

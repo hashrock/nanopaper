@@ -1041,3 +1041,123 @@ func ClearAll() string {
 func (msgs Messages) ClearAll() string {
 	return Catalog.Format(msgs.locale, "clearAll", nil)
 }
+
+// ToolFill says "Lasso Fill (G)"
+// in the language the app shows.
+func ToolFill() string {
+	return i18n.Say(func(l string) string { return In(l).ToolFill() })
+}
+
+// ToolFill says "Lasso Fill (G)"
+// in the language of msgs.
+func (msgs Messages) ToolFill() string {
+	return Catalog.Format(msgs.locale, "toolFill", nil)
+}
+
+// ColorN says "Color {n}"
+// in the language the app shows.
+func ColorN(n int) string {
+	return i18n.Say(func(l string) string { return In(l).ColorN(n) })
+}
+
+// ColorN says "Color {n}"
+// in the language of msgs.
+func (msgs Messages) ColorN(n int) string {
+	return Catalog.Format(msgs.locale, "colorN", map[string]any{"n": n})
+}
+
+// Layers says "Layers"
+// in the language the app shows.
+func Layers() string {
+	return i18n.Say(func(l string) string { return In(l).Layers() })
+}
+
+// Layers says "Layers"
+// in the language of msgs.
+func (msgs Messages) Layers() string {
+	return Catalog.Format(msgs.locale, "layers", nil)
+}
+
+// LayerN says "Layer {n}"
+// in the language the app shows.
+func LayerN(n int) string {
+	return i18n.Say(func(l string) string { return In(l).LayerN(n) })
+}
+
+// LayerN says "Layer {n}"
+// in the language of msgs.
+func (msgs Messages) LayerN(n int) string {
+	return Catalog.Format(msgs.locale, "layerN", map[string]any{"n": n})
+}
+
+// HideLayer says "Hide Layer"
+// in the language the app shows.
+func HideLayer() string {
+	return i18n.Say(func(l string) string { return In(l).HideLayer() })
+}
+
+// HideLayer says "Hide Layer"
+// in the language of msgs.
+func (msgs Messages) HideLayer() string {
+	return Catalog.Format(msgs.locale, "hideLayer", nil)
+}
+
+// ShowLayer says "Show Layer"
+// in the language the app shows.
+func ShowLayer() string {
+	return i18n.Say(func(l string) string { return In(l).ShowLayer() })
+}
+
+// ShowLayer says "Show Layer"
+// in the language of msgs.
+func (msgs Messages) ShowLayer() string {
+	return Catalog.Format(msgs.locale, "showLayer", nil)
+}
+
+// AddLayer says "Add Layer"
+// in the language the app shows.
+func AddLayer() string {
+	return i18n.Say(func(l string) string { return In(l).AddLayer() })
+}
+
+// AddLayer says "Add Layer"
+// in the language of msgs.
+func (msgs Messages) AddLayer() string {
+	return Catalog.Format(msgs.locale, "addLayer", nil)
+}
+
+// LayerUp says "Move Layer Up"
+// in the language the app shows.
+func LayerUp() string {
+	return i18n.Say(func(l string) string { return In(l).LayerUp() })
+}
+
+// LayerUp says "Move Layer Up"
+// in the language of msgs.
+func (msgs Messages) LayerUp() string {
+	return Catalog.Format(msgs.locale, "layerUp", nil)
+}
+
+// LayerDown says "Move Layer Down"
+// in the language the app shows.
+func LayerDown() string {
+	return i18n.Say(func(l string) string { return In(l).LayerDown() })
+}
+
+// LayerDown says "Move Layer Down"
+// in the language of msgs.
+func (msgs Messages) LayerDown() string {
+	return Catalog.Format(msgs.locale, "layerDown", nil)
+}
+
+// DeleteLayer says "Delete Layer"
+// in the language the app shows.
+func DeleteLayer() string {
+	return i18n.Say(func(l string) string { return In(l).DeleteLayer() })
+}
+
+// DeleteLayer says "Delete Layer"
+// in the language of msgs.
+func (msgs Messages) DeleteLayer() string {
+	return Catalog.Format(msgs.locale, "deleteLayer", nil)
+}

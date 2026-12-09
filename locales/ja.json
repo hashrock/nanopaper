@@ -83,5 +83,15 @@
   "exportSelection": "選択を書き出し",
   "exportDrawing": "絵全体を書き出し",
   "more": "その他",
-  "clearAll": "すべて消去"
+  "clearAll": "すべて消去",
+  "toolFill": "投げ縄塗り (G)",
+  "colorN": "色 {n}",
+  "layers": "レイヤー",
+  "layerN": "レイヤー {n}",
+  "hideLayer": "レイヤーを隠す",
+  "showLayer": "レイヤーを表示",
+  "addLayer": "レイヤーを追加",
+  "layerUp": "レイヤーを上へ",
+  "layerDown": "レイヤーを下へ",
+  "deleteLayer": "レイヤーを削除"
 }

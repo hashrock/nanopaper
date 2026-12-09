@@ -38,11 +38,14 @@ func (a *app) loadDrawing(id string) {
 	}
 	a.saver = newSaver(dir)
 	if compact {
-		a.saver.Compact(slices.Clone(d.Strokes), d.Boards)
+		a.saver.Compact(slices.Clone(d.Strokes), d.Boards, d.Layers)
 	}
 	a.current = id
 	a.docName.Set(a.lib.meta(id).Name)
 	a.pageCount.Set(len(d.Boards))
+	ls := d.layerList()
+	a.layer.Set(ls[len(ls)-1].ID)
+	a.layersVer.Update(func(v int) int { return v + 1 })
 	a.canUndo.Set(false)
 	a.canRedo.Set(false)
 	a.showZoom()
@@ -82,8 +85,9 @@ func (a *app) leaveDrawing() {
 // thumbnail writes the thumbnail of the drawing shown, as the drawing id,
 // on a goroutine, and lists the drawings anew once it has.
 func (a *app) thumbnail(id string) {
-	strokes := make([]*Stroke, len(a.doc.Strokes))
-	for i, st := range a.doc.Strokes {
+	shown := a.doc.ordered()
+	strokes := make([]*Stroke, len(shown))
+	for i, st := range shown {
 		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Pts: st.Pts}
 	}
 	dir := a.lib.path(id)

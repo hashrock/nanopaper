@@ -13,6 +13,8 @@ const (
 	// BrushPencilSmooth is a pencil without the paper's grain: as dark
 	// with the pressure, but even.
 	BrushPencilSmooth Brush = 2
+	// BrushFill is a shape filled (fill.go): its samples are its corners.
+	BrushFill Brush = 3
 )
 
 // Point is an input sample in world coordinates.
@@ -49,6 +51,8 @@ type Stroke struct {
 	Color [3]float32
 	Flow  float32
 	Pts   []Point
+	// Layer is the ID of the layer it is on (layers.go).
+	Layer int
 
 	deleted bool
 	bounds  Rect
@@ -206,6 +210,10 @@ func (s *Stroke) radiusAt(p float32) float32 {
 // through them, subdivided so curves stay round at any zoom.
 func (s *Stroke) build() {
 	s.live = nil
+	if s.Brush == BrushFill {
+		s.buildFill()
+		return
+	}
 	s.buildFrom(0)
 }
 
@@ -373,6 +381,9 @@ func (s *Stroke) hit(x, y, rad float32) bool {
 	if !s.bounds.Intersects(Rect{x - rad, y - rad, x + rad, y + rad}) {
 		return false
 	}
+	if s.Brush == BrushFill {
+		return s.hitFill(x, y, rad)
+	}
 	s.ensure()
 	for i := 0; i+8 <= len(s.segs); i += 8 {
 		g := s.segs[i : i+8]
@@ -400,8 +411,10 @@ func distSeg(px, py, ax, ay, bx, by float32) float32 {
 type action struct {
 	added  []int
 	erased []int
-	// boards, when set, are the pages before and after.
+	// boards, when set, are the pages before and after; layers the
+	// layers.
 	boards *[2][]Board
+	layers *[2][]Layer
 }
 
 // Board is a page: a rectangle of the drawing, in world units, exported
@@ -414,8 +427,13 @@ func (b Board) rect() Rect { return Rect{b.X, b.Y, b.X + b.W, b.Y + b.H} }
 type Document struct {
 	Strokes []*Stroke
 	Boards  []Board
-	undo    []action
-	redo    []action
+	// Layers, bottom to top; none set is one (layerList).
+	Layers []Layer
+	// order is the strokes shown as they draw, at orderVer (ordered).
+	order    []*Stroke
+	orderVer int
+	undo     []action
+	redo     []action
 	// version changes whenever what is drawn changes, and dirty collects
 	// where (world bounds), until the drawing takes them (takeDirty);
 	// dirtyAll says everywhere.
@@ -506,6 +524,13 @@ func (d *Document) push(a action) {
 }
 
 func (d *Document) apply(a action, forward bool) {
+	if a.layers != nil {
+		if forward {
+			d.setLayers(a.layers[1])
+		} else {
+			d.setLayers(a.layers[0])
+		}
+	}
 	if a.boards != nil {
 		if forward {
 			d.setBoards(a.boards[1])
