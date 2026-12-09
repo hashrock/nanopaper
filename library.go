@@ -3,10 +3,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"hashpaper/locales"
 	"image/png"
 	"io"
 	"math"
+	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"slices"

@@ -2,7 +2,7 @@ package main
 
 import (
 	_ "embed"
-	"hashpaper/locales"
+	"nanopaper/locales"
 	"slices"
 	"strconv"
 

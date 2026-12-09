@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"hashpaper/modules/pencil"
+	"nanopaper/modules/pencil"
 )
 
 // TestTwoFingers moves two fingers apart, around and together, in many

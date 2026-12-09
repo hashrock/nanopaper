@@ -1,8 +1,8 @@
 package main
 
 import (
-	"hashpaper/locales"
 	"math"
+	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"slices"

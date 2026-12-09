@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"hashpaper/modules/pencil"
+	"nanopaper/modules/pencil"
 )
 
 // TestPencilTap: a double tap set to switch to the eraser goes to it and

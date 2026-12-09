@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"hashpaper/modules/pencil"
+	"nanopaper/modules/pencil"
 )
 
 // Two fingers on iPad move and zoom the view as if they held the paper:

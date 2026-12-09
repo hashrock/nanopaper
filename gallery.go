@@ -2,8 +2,8 @@ package main
 
 import (
 	_ "embed"
-	"hashpaper/locales"
 	"image/png"
+	"nanopaper/locales"
 	"os"
 	"slices"
 	"strings"

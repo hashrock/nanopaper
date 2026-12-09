@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"hashpaper/locales"
+	"nanopaper/locales"
 )
 
 // TestLocale shows the tools in English and in Japanese, as the language

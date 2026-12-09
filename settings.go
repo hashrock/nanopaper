@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"hashpaper/locales"
 	"io"
+	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"slices"

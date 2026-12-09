@@ -1,7 +1,7 @@
 package main
 
 import (
-	"hashpaper/locales"
+	"nanopaper/locales"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"

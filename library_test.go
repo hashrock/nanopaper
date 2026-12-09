@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"hashpaper/locales"
+	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"testing"

@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
-	"hashpaper/modules/pencil"
+	"nanopaper/modules/pencil"
 )
 
 // Tool is what the pen does.

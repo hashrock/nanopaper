@@ -2,10 +2,10 @@ package main
 
 import (
 	"errors"
-	"hashpaper/locales"
 	"image"
 	"image/png"
 	"math"
+	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"runtime"

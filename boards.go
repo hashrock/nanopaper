@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	"hashpaper/locales"
 	"math"
+	"nanopaper/locales"
 	"slices"
 
 	s "github.com/egoist/mygo/style"

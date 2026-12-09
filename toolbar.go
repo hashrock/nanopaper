@@ -2,7 +2,7 @@ package main
 
 import (
 	_ "embed"
-	"hashpaper/locales"
+	"nanopaper/locales"
 	"time"
 
 	s "github.com/egoist/mygo/style"
