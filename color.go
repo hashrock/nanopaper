@@ -45,18 +45,19 @@ func swatchColor(i int) s.Color {
 // paletteGrid shows the palette, the color drawn with checked. Picking one
 // with strokes selected colors them too.
 func (a *app) paletteGrid() {
-	ui.Column().Style(s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Gap(8)).Children(func() {
 		for row := 0; row < len(palette); row += 8 {
-			ui.Row().Style(s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Justify(s.SpaceBetween)).Children(func() {
 				for i := row; i < min(row+8, len(palette)); i++ {
 					ui.Button("").Label(locales.ColorN(i+1)).Style(
-						s.Width(22), s.Height(22), s.Padding(0), s.Radius(99),
+						s.Width(24), s.Height(24), s.Padding(0), s.Radius(99),
 						s.Background(swatchColor(i)),
-						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.14)),
-						s.Hover(s.Background(swatchColor(i)), s.BorderColor(s.RGBA(0, 0, 0, 0.4))),
+						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.12)),
+						s.Hover(s.Background(swatchColor(i)), s.BorderColor(s.RGBA(0, 0, 0, 0.3))),
 						s.Pressed(s.Background(swatchColor(i))),
-						s.Checked(s.Background(swatchColor(i)), s.BorderWidth(2), s.BorderColor(ink),
-							s.Shadow(s.BoxShadow{Spread: 2, Color: s.RGB(255, 255, 255)})),
+						// Chosen: a white gap, then a thin dark ring.
+						s.Checked(s.Background(swatchColor(i)), s.BorderWidth(2), s.BorderColor(s.RGB(255, 255, 255)),
+							s.Shadow(s.BoxShadow{Spread: 1.5, Color: ink})),
 					).Checked(func() bool { return a.color.Get() == i }).
 						OnClick(func() { a.pickColor(i) })
 				}

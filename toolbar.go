@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"hashpaper/locales"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -62,25 +63,36 @@ var (
 )
 
 var (
-	ink     = s.RGB(38, 38, 42)
-	inkSoft = s.RGBA(38, 38, 42, 0.55)
-	panel   = s.Of(
-		s.Position(s.Absolute), s.Gap(2), s.Padding(4), s.Align(s.Center),
-		s.Background(s.RGBA(255, 255, 255, 0.82)), s.Radius(10),
-		s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.06)),
-		s.Shadow(s.BoxShadow{Y: 1, Blur: 6, Color: s.RGBA(0, 0, 0, 0.06)}),
+	ink     = s.RGB(36, 36, 38)
+	inkSoft = s.RGB(124, 124, 128)
+	// The panels and their popovers: white, a hairline and a soft shadow,
+	// alike everywhere.
+	surface = s.Of(
+		s.Background(s.RGBA(255, 255, 255, 0.98)),
+		s.BorderWidth(0.5), s.BorderColor(s.RGBA(0, 0, 0, 0.08)),
+		s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.08)}),
 	)
+	panel = s.Of(surface,
+		s.Position(s.Absolute), s.Gap(0), s.Padding(4), s.Align(s.Center), s.Radius(14),
+	)
+	popover = s.Of(surface, s.Background(s.RGB(255, 255, 255)), s.Radius(16))
+	// iconBtn: a 44 pt target (a finger's) round a 20 pt icon. Checked is
+	// the tool drawing with, or a mode on.
 	iconBtn = s.Of(
-		s.Width(34), s.Height(34), s.Padding(0), s.Radius(7),
+		s.Width(44), s.Height(44), s.Padding(0), s.Radius(12),
 		s.Justify(s.Center), s.Align(s.Center),
 		s.Background(s.RGBA(0, 0, 0, 0)), s.BorderWidth(0),
-		s.TextColor(inkSoft), s.FontSize(18),
-		s.Hover(s.Background(s.RGBA(0, 0, 0, 0.05)), s.TextColor(ink)),
-		s.Pressed(s.Background(s.RGBA(0, 0, 0, 0.09))),
-		s.Checked(s.Background(s.RGBA(0, 0, 0, 0.08)), s.TextColor(ink)),
+		s.TextColor(inkSoft), s.FontSize(20),
+		s.Hover(s.Background(s.RGBA(0, 0, 0, 0.04)), s.TextColor(ink)),
+		s.Pressed(s.Background(s.RGBA(0, 0, 0, 0.08))),
+		s.Checked(s.Background(s.RGB(228, 228, 226)), s.TextColor(ink)),
 		s.Disabled(s.Opacity(0.3)),
 	)
-	rule = s.Of(s.Width(18), s.Height(1), s.Margin(4, 0), s.Background(s.RGBA(0, 0, 0, 0.08)))
+	// openBtn: an icon button whose popover is open when checked, lighter
+	// than a tool chosen.
+	openBtn = s.Of(iconBtn, s.Checked(s.Background(s.RGB(240, 240, 238)), s.TextColor(ink)))
+	rule    = s.Of(s.Width(20), s.Height(1), s.Margin(8, 0), s.Background(s.RGBA(0, 0, 0, 0.08)))
+	tnum    = s.FontFeatures("tnum")
 )
 
 // iconButton is a button showing only icon, named name.
@@ -121,26 +133,32 @@ func (a *app) controls(toolsRight bool) {
 				OnClick(func() { a.tool.Set(int(t.tool)) })
 		}
 		ui.Box().Style(rule)
-		size := ui.Button("").Label(locales.Size()).Tooltip(locales.SizeKey()).Style(iconBtn).
-			Checked(sizeOpen).
-			OnClick(func() { sizeOpen.Set(!sizeOpen.Peek()) }).
-			Children(func() {
-				// A dot as wide as the line, in its color, within the button.
-				ui.Box().Style(s.Radius(99), s.Dynamic(func() s.Attr {
-					d := float32(4 + a.size.Get()*0.7)
-					return s.Of(s.Width(d), s.Height(d), s.Background(swatchColor(a.color.Get())),
-						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.18)))
-				}))
-			})
+		// In a box of its own, that the size shows beside it as it changes.
+		var size ui.Element
+		ui.Box().Style(s.Position(s.Relative)).Children(func() {
+			size = ui.Button("").Label(locales.Size()).Tooltip(locales.SizeKey()).Style(openBtn).
+				Checked(sizeOpen).
+				OnClick(func() { sizeOpen.Set(!sizeOpen.Peek()) }).
+				Children(func() {
+					// The color drawn with, as a dot; the size shows in the
+					// popover, and a moment as it changes (sizeFlash).
+					ui.Box().Style(s.Width(14), s.Height(14), s.Radius(99),
+						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.15)),
+						s.Dynamic(func() s.Attr { return s.Background(swatchColor(a.color.Get())) }))
+				})
+			a.sizeFlash(sizeSide, sizeOpen)
+		})
 		ui.Popover(size, sizeOpen, func(p ui.Element) {
-			p.Style(s.Padding(10, 12), s.Radius(10), s.Gap(10))
+			p.Style(popover, s.Padding(12), s.Gap(12), s.Width(268))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Width(140))
-				ui.Textf("%.1f", a.size).Style(s.TextColor(inkSoft), s.FontSize(12), s.Width(26))
+				ui.Text(locales.Size()).Style(s.TextColor(inkSoft), s.FontSize(13))
+				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
+				ui.Textf("%.1f", a.size).Style(s.TextColor(ink), s.FontSize(13), tnum, s.Width(30), s.TextAlign(s.End))
 			})
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(12))
-				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).Label(locales.PencilTexture())
+				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(13))
+				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).
+					Label(locales.PencilTexture()).Style(s.Height(32), s.Grow(1))
 			})
 			ui.Box().Style(rule, s.Width(s.Fill), s.Margin(0))
 			a.paletteGrid()
@@ -149,7 +167,7 @@ func (a *app) controls(toolsRight bool) {
 		if a.touchscreen {
 			// Fingers draw (lit), or pan with the pencil drawing.
 			ui.Box().Style(rule)
-			iconButton(iconPointer, locales.DrawWithFingers()).Checked(func() bool { return a.pencilOnly.Get() == 0 }).
+			iconButton(iconPointer, locales.DrawWithFingers()).Style(openBtn).Checked(func() bool { return a.pencilOnly.Get() == 0 }).
 				OnClick(func() { a.pencilOnly.Set(1 - a.pencilOnly.Peek()) })
 		}
 		ui.Box().Style(rule)
@@ -163,7 +181,7 @@ func (a *app) controls(toolsRight bool) {
 		iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
 			Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)
 		ui.Button(func() string { return a.zoomText.Get() }).Label(locales.ResetView()).Tooltip(locales.ResetViewKey()).
-			Style(iconBtn, s.Width(s.Auto), s.Padding(0, 8), s.FontSize(12)).
+			Style(iconBtn, s.Width(56), s.FontSize(13), tnum).
 			OnClick(a.resetView)
 		iconButton(iconTrash, locales.DeleteSelection()).Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
 		iconButton(iconFrame, locales.Artboards()).Checked(a.boardMode).OnClick(func() {
@@ -173,7 +191,7 @@ func (a *app) controls(toolsRight bool) {
 				a.startBoards()
 			}
 		})
-		pages := iconButton(iconPages, locales.Pages()).Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
+		pages := iconButton(iconPages, locales.Pages()).Style(openBtn).Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
 		a.pagesPanel(pages, pagesOpen, pagesSide)
 		iconButton(iconDownload, locales.ExportPNG()).
 			Disabled(func() bool { return a.exporting.Get() != "" }).
@@ -216,4 +234,32 @@ func (a *app) controls(toolsRight bool) {
 			})
 		})
 	})
+}
+
+// sizeFlash shows the size a second beside the size's button as it
+// changes with its popover closed (by [ and ]), at side.
+func (a *app) sizeFlash(side ui.Side, open *ui.Signal[bool]) {
+	shown := ui.NewSignal(false)
+	ctx := ui.Current()
+	var timer *time.Timer
+	first := true
+	ui.Effect(func() {
+		a.size.Get()
+		if first || open.Peek() {
+			first = false
+			return
+		}
+		shown.Set(true)
+		if timer != nil {
+			timer.Stop()
+		}
+		timer = time.AfterFunc(time.Second, func() { ctx.Post(func() { shown.Set(false) }) })
+	})
+	at := s.Left(54)
+	if side == ui.SideLeft {
+		at = s.Right(54)
+	}
+	ui.Textf("%.1f", a.size).Hidden(func() bool { return !shown.Get() }).
+		Style(surface, s.Position(s.Absolute), at, s.Top(9), s.Radius(8), s.Padding(4, 8),
+			s.FontSize(13), tnum, s.TextColor(ink))
 }

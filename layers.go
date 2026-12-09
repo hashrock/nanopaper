@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"hashpaper/locales"
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -222,30 +223,32 @@ var (
 // popover at side.
 func (a *app) layersButton(side ui.Side) {
 	open := a.layersOpen
-	btn := ui.Button("").Label(locales.Layers()).Tooltip(locales.Layers()).Style(iconBtn).
+	btn := ui.Button("").Label(locales.Layers()).Tooltip(locales.Layers()).Style(openBtn).
 		Checked(open).OnClick(func() { open.Set(!open.Peek()) }).
 		Children(func() {
 			ui.Icon(iconLayers)
 			// How many, when more than one.
 			ui.Text(func() string {
 				a.layersVer.Get()
-				if n := len(a.doc.layerList()); n > 1 {
-					return string(rune('0' + min(n, 9)))
-				}
-				return ""
-			}).Style(s.Position(s.Absolute), s.Right(3), s.Bottom(1), s.FontSize(9), s.FontWeight(s.Bold), s.TextColor(ink))
+				return strconv.Itoa(len(a.doc.layerList()))
+			}).Hidden(func() bool {
+				a.layersVer.Get()
+				return len(a.doc.layerList()) < 2
+			}).Style(s.Position(s.Absolute), s.Right(5), s.Top(5), s.MinWidth(14), s.Height(14), s.Radius(7),
+				s.Padding(0, 3), s.Background(ink), s.TextColor(s.RGB(255, 255, 255)),
+				s.FontSize(10), s.FontWeight(s.Bold), s.TextAlign(s.Center), tnum)
 		})
 	ui.Popover(btn, open, func(p ui.Element) {
-		p.Style(s.Padding(6), s.Gap(2), s.Width(196), s.Radius(10))
+		p.Style(popover, s.Padding(8), s.Gap(2), s.Width(228))
 		ui.Dynamic(func() {
 			a.layersVer.Get()
 			active := a.layer.Get()
 			ls := a.doc.layerList()
 			for i := len(ls) - 1; i >= 0; i-- {
 				l := ls[i]
-				ui.Row().Style(s.Align(s.Center), s.Gap(0), s.Radius(7), s.Dynamic(func() s.Attr {
+				ui.Row().Style(s.Align(s.Center), s.Gap(0), s.Height(44), s.Radius(10), s.Padding(0, 8, 0, 0), s.Dynamic(func() s.Attr {
 					if l.ID == active {
-						return s.Background(s.RGBA(0, 0, 0, 0.07))
+						return s.Background(s.RGB(236, 236, 234))
 					}
 					return s.Of()
 				})).Children(func() {
@@ -253,10 +256,17 @@ func (a *app) layersButton(side ui.Side) {
 					if l.Hidden {
 						eye, label = iconEyeOff, locales.ShowLayer()
 					}
-					iconButton(eye, label).Style(s.Width(30), s.Height(30)).OnClick(func() { a.toggleLayer(l.ID) })
-					ui.Button(locales.LayerN(l.ID+1)).Style(iconBtn, s.Width(s.Auto), s.Height(30), s.Grow(1),
-						s.Justify(s.Start), s.Padding(0, 6), s.FontSize(13), s.TextColor(ink),
-						s.Hover(s.Background(s.RGBA(0, 0, 0, 0)))).
+					iconButton(eye, label).Style(s.FontSize(18), s.Hover(s.Background(s.RGBA(0, 0, 0, 0)))).
+						OnClick(func() { a.toggleLayer(l.ID) })
+					ui.Button(locales.LayerN(l.ID+1)).Style(iconBtn, s.Width(s.Auto), s.Grow(1),
+						s.Justify(s.Start), s.Padding(0, 4), s.FontSize(14), s.TextColor(ink),
+						s.Hover(s.Background(s.RGBA(0, 0, 0, 0))), s.Pressed(s.Background(s.RGBA(0, 0, 0, 0))),
+						s.Dynamic(func() s.Attr {
+							if l.Hidden {
+								return s.TextColor(inkSoft)
+							}
+							return s.Of()
+						})).
 						OnClick(func() { a.layer.Set(l.ID) })
 					a.layerSwatches(l.ID)
 				})
@@ -283,7 +293,8 @@ func (a *app) layerSwatches(id int) {
 		}
 		cols = append(cols, st.Color)
 	}
-	ui.Row().Style(s.Gap(0), s.Padding(0, 8, 0, 0)).Children(func() {
+	// At the row's end, as wide whatever their number.
+	ui.Row().Style(s.Gap(0), s.Width(26), s.Justify(s.End)).Children(func() {
 		for _, c := range cols {
 			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(9), s.Margin(0, -1),
 				s.BorderWidth(1), s.BorderColor(s.RGB(255, 255, 255)), s.Background(rgbOf(c, 1)))

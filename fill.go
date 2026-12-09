@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/image/vector"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -188,8 +189,11 @@ func (a *app) paintFilling(p *ui.Painter, t target) {
 	if len(a.filling) < 2 {
 		return
 	}
+	// Lighter than it fills, and outlined, dashed on white, so it reads as
+	// not done yet over any drawing.
 	path := fillPath(a.filling, t)
-	p.FillPath(path, rgbOf(colorOf(a.color.Peek(), BrushFill), 0.55))
-	path.Dash(0, 5, 4)
+	p.FillPath(path, rgbOf(colorOf(a.color.Peek(), BrushFill), 0.28))
+	p.StrokePath(path, 2, s.RGBA(255, 255, 255, 0.9))
+	path.Dash(0, 4, 3)
 	p.StrokePath(path, 1, lassoColor)
 }

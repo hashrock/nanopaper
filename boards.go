@@ -523,7 +523,7 @@ func (a *app) boardBarLeave() {
 // pagesPanel is the list of pages, in a popover from anchor.
 func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side) {
 	ui.Popover(anchor, open, func(p ui.Element) {
-		p.Style(s.Padding(8), s.Gap(2), s.Width(220), s.Radius(10))
+		p.Style(popover, s.Padding(8), s.Gap(2), s.Width(232))
 		// Made anew as the pages change: the popover's content is made once
 		// as it opens.
 		ui.Dynamic(func() {
