@@ -219,3 +219,30 @@ func TestEraseCanceled(t *testing.T) {
 		t.Errorf("%d actions to undo, %d before", len(a.doc.undo), undos)
 	}
 }
+
+// TestEraserRingGoes: two fingers moving the view hide the eraser's ring
+// the pencil left, and the eraser put down shows it again.
+func TestEraserRingGoes(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.Frame()
+	a.tool.Set(int(ToolEraser))
+	a.begin(ui.Point{X: 300, Y: 300}, 0.5)
+	if !a.showEraser {
+		t.Fatal("erasing shows no ring")
+	}
+	a.end(ui.Point{X: 300, Y: 300}, false)
+	a.fingerOnCanvas = true
+	a.fingersDown = 2
+	a.twoFingers([2]int{1, 2}, [2]ui.Point{{X: 200, Y: 300}, {X: 400, Y: 300}})
+	a.twoFingers([2]int{1, 2}, [2]ui.Point{{X: 150, Y: 300}, {X: 450, Y: 300}})
+	a.hover(200, 300) // a finger moving
+	if a.showEraser {
+		t.Error("the ring stays as two fingers zoom")
+	}
+	a.fingersDown, a.two.on = 0, false
+	a.begin(ui.Point{X: 350, Y: 300}, 0.5)
+	if !a.showEraser {
+		t.Error("erasing again shows no ring")
+	}
+}

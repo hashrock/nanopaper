@@ -194,3 +194,23 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	return vec4(Paper*shade, 1)
 }
 `
+
+// tileShader draws a tile of the strokes on a turned view. MyGo draws an
+// image under a transform with the whole of its shader, for every kind of
+// shape, which over a full iPad screen takes most of the time of several
+// frames; this reads the image and no more.
+var tileShader = shader.MustCompile(tileSrc)
+
+const tileSrc = `package main
+
+// From is the image's pixel at the rectangle's corner, and Step its pixels
+// a DIP.
+var From vec2
+var Step vec2
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	// Kept half a pixel in: past the edge it would blend with nothing, and
+	// the tiles' seams show.
+	return image0Sample(clamp(From+pos*Step, vec2(0.5), image0Size()-0.5))
+}
+`

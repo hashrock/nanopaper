@@ -1,9 +1,11 @@
 package main
 
 import (
+	"image"
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -122,5 +124,43 @@ func TestEraserTurned(t *testing.T) {
 	}
 	if dark < 36 {
 		t.Errorf("the eraser's ring is not about (400, 300): %d of 72 points on it are dark", dark)
+	}
+}
+
+// TestTurnedTiles: a tile on a turned view, drawn through tileShader, looks
+// as drawn as an image, whole, cut at the canvas's edge and scaled.
+func TestTurnedTiles(t *testing.T) {
+	view := ui.Rect{W: 300, H: 300}
+	for _, dst := range []ui.Rect{{X: 60, Y: 40, W: 128, H: 128}, {X: -30, Y: -20, W: 128, H: 128}, {X: 60, Y: 40, W: 200, H: 200}} {
+		var got [2]*image.RGBA
+		for i := range got {
+			cv := ui.NewCanvas(128, 128)
+			c := &cache{turned: i == 1}
+			tt := ui.NewTester(func() {
+				ui.Box().Style(s.Width(300), s.Height(300), s.Background(s.RGB(255, 255, 255))).Draw(func(p *ui.Painter, r ui.Rect) {
+					cv.Draw(p, func(cp *ui.Painter) {
+						cp.Fill(ui.Rect{W: 128, H: 128}, s.RGB(200, 210, 220), 0)
+						cp.Fill(ui.Rect{X: 20, Y: 30, W: 60, H: 12}, s.RGB(20, 20, 30), 0)
+						cp.Fill(ui.Rect{X: 90, Y: 10, W: 7, H: 110}, s.RGBA(200, 30, 30, 0.5), 0)
+					})
+					p.Transform(ui.Rotation(17).Around(r.X, r.Y), func() { c.drawTile(p, cv, dst, view) })
+				})
+			}, 300, 300)
+			tt.Frame()
+			got[i] = tt.Image()
+		}
+		worst, dark := 0, 0
+		for i, v := range got[0].Pix {
+			worst = max(worst, max(int(v)-int(got[1].Pix[i]), int(got[1].Pix[i])-int(v)))
+			if v < 100 {
+				dark++
+			}
+		}
+		if dark == 0 {
+			t.Fatalf("%v: the tile does not show", dst)
+		}
+		if worst > 3 {
+			t.Errorf("%v: drawn turned, a pixel is %d levels off the image's", dst, worst)
+		}
 	}
 }

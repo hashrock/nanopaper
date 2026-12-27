@@ -203,7 +203,9 @@ type cache struct {
 	// hold keeps the tiles at the zoom they were drawn at, scaled, while
 	// two fingers zoom: drawing them all anew each time the fingers rest
 	// a moment stalls the GPU for a few hundred milliseconds.
-	hold    bool
+	hold bool
+	// turned says the view is turned: the tiles draw through tileShader.
+	turned  bool
 	tiles   map[[2]int32]*tile
 	zoom    float32 // device pixels per world unit the tiles are drawn at
 	version int
@@ -216,6 +218,7 @@ type cache struct {
 	lastZoom float32
 	zoomedAt time.Time
 	ov       overview
+	sheet    sheet
 
 	tilesDrawn int // for tests
 }
@@ -305,9 +308,12 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
 			tl := c.tiles[[2]int32{i, j}]
+			if len(tl.drawn) == 0 {
+				continue // clear: it would cost the GPU as much to show nothing
+			}
 			x := (ox + float32(i)*tileSize) / scale
 			y := (oy + float32(j)*tileSize) / scale
-			drawTile(p, tl.cv, ui.Rect{X: r.X + x, Y: r.Y + y, W: tileSize / scale, H: tileSize / scale}, r)
+			c.drawTile(p, tl.cv, ui.Rect{X: r.X + x, Y: r.Y + y, W: tileSize / scale, H: tileSize / scale}, r)
 		}
 	}
 	// Keep the tiles about the view, for panning back; let the others go.
@@ -493,19 +499,19 @@ func (c *cache) preview(p *ui.Painter, r ui.Rect, doc *Document, z, ox, oy, scal
 				}
 			}
 			cell := ui.Rect{X: r.X + (ox+float32(i)*step)/scale, Y: r.Y + (oy+float32(j)*step)/scale, W: step / scale, H: step / scale}
-			drawTile(p, ov, full, clipRect(cell, r))
+			c.drawTile(p, ov, full, clipRect(cell, r))
 		}
 	}
 	size := step / scale
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
 			tl := c.tiles[[2]int32{i, j}]
-			if tl == nil || !tl.valid {
+			if tl == nil || !tl.valid || len(tl.drawn) == 0 {
 				continue
 			}
 			x := r.X + (ox+float32(i)*step)/scale
 			y := r.Y + (oy+float32(j)*step)/scale
-			drawTile(p, tl.cv, ui.Rect{X: x, Y: y, W: size, H: size}, r)
+			c.drawTile(p, tl.cv, ui.Rect{X: x, Y: y, W: size, H: size}, r)
 		}
 	}
 }
@@ -519,7 +525,7 @@ func clipRect(a, b ui.Rect) ui.Rect {
 
 // drawTile draws the canvas cv stretched over dst, only the part of it
 // inside r: the GPU samples no pixel out of view.
-func drawTile(p *ui.Painter, cv *ui.Canvas, dst, r ui.Rect) {
+func (c *cache) drawTile(p *ui.Painter, cv *ui.Canvas, dst, r ui.Rect) {
 	x0, y0 := max(dst.X, r.X), max(dst.Y, r.Y)
 	x1, y1 := min(dst.X+dst.W, r.X+r.W), min(dst.Y+dst.H, r.Y+r.H)
 	if x1 <= x0 || y1 <= y0 || dst.W <= 0 || dst.H <= 0 {
@@ -528,9 +534,21 @@ func drawTile(p *ui.Painter, cv *ui.Canvas, dst, r ui.Rect) {
 	bm := cv.Bitmap()
 	bw, bh := bm.Size()
 	sx, sy := float32(bw)/dst.W, float32(bh)/dst.H
-	src := ui.Rect{X: (x0 - dst.X) * sx, Y: (y0 - dst.Y) * sy, W: (x1 - x0) * sx, H: (y1 - y0) * sy}
-	p.ImageRegion(bm, src, ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
+	part := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+	if c.turned {
+		vals := tileShader.NewValues()
+		vals.Vec2(tileFrom, (x0-dst.X)*sx, (y0-dst.Y)*sy).Vec2(tileStep, sx, sy)
+		tileShader.Draw(p, part, shader.Options{Values: vals, Images: [4]*ui.Bitmap{bm}})
+		return
+	}
+	src := ui.Rect{X: (x0 - dst.X) * sx, Y: (y0 - dst.Y) * sy, W: part.W * sx, H: part.H * sy}
+	p.ImageRegion(bm, src, part)
 }
+
+var (
+	tileFrom = tileShader.Uniform("From")
+	tileStep = tileShader.Uniform("Step")
+)
 
 // overview is the whole drawing in one canvas of at most overviewSize
 // pixels a side, drawn when a zoom starts after the drawing changed.

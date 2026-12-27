@@ -81,6 +81,7 @@ func (a *app) twoFingers(ids [2]int, p [2]ui.Point) {
 			angle0: a.angle, dir0: direction(p)}
 		// The fingers pan no more, nor press.
 		a.panning = false
+		a.hideEraser()
 		return
 	}
 	z := min(max(a.two.zoom0*max(d, 1)/a.two.dist, 0.02), 64)

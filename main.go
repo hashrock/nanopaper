@@ -359,15 +359,17 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 	a.unitPx = sc
 	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
 	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
-	a.paintTurned(p, r, func(r ui.Rect) { a.paintWorld(p, r) })
+	if !a.showSheet(p, r) {
+		a.paintTurned(p, r, func(r ui.Rect) { a.paintSheet(p, r) })
+	}
+	a.paintTurned(p, r, func(r ui.Rect) { a.paintOver(p, r) })
 	if a.perf != nil {
 		a.perf.tick(a, p)
 	}
 }
 
-// paintWorld paints the paper, the strokes, the pages and the selection,
-// in a.view, over r.
-func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
+// paintSheet paints the paper and the strokes on it, in a.view, over r.
+func (a *app) paintSheet(p *ui.Painter, r ui.Rect) {
 	v := a.view
 	if p.Accelerated() {
 		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
@@ -376,8 +378,14 @@ func (a *app) paintWorld(p *ui.Painter, r ui.Rect) {
 	}
 
 	a.cache.hold = a.two.on
+	a.cache.turned = a.angle != 0
 	a.cache.draw(p, r, v, a.doc)
+}
 
+// paintOver paints what goes over the sheet: the stroke being drawn, the
+// pages, the selection and the eraser, in a.view, over r.
+func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
+	v := a.view
 	// The live stroke, drawn directly in the window's DIPs.
 	if a.cur != nil {
 		t := target{
@@ -458,6 +466,9 @@ func (a *app) pointer(ev ui.PointerEvent) {
 				// fingers move the view.
 				return
 			}
+			if ev.Pointer == ui.PointerTouch {
+				a.hideEraser()
+			}
 			a.panBy(pt.X-a.panLast.X, pt.Y-a.panLast.Y)
 			a.panLast = pt
 			return
@@ -527,11 +538,23 @@ func (a *app) pressureOf(ev ui.PointerEvent) float32 {
 	return 0.5
 }
 
+// hideEraser hides the eraser's ring, unless it is erasing: the fingers
+// move the view, and the ring would stay where the pencil left it.
+func (a *app) hideEraser() {
+	if a.showEraser && a.erasing == nil {
+		a.showEraser = false
+		a.canvas.Repaint()
+	}
+}
+
 func (a *app) hover(x, y float32) {
 	if Tool(a.tool.Peek()) == ToolEraser {
 		if a.erasing != nil {
 			// Erasing: the eraser goes where the strokes are erased.
 			return
+		}
+		if a.fingersDown > 0 {
+			return // a finger, which moves the view
 		}
 		a.eraserAt, a.showEraser = a.unturn(x, y), true
 		a.canvas.Repaint()
