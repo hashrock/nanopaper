@@ -9,7 +9,7 @@
 | 写真に保存 | 5.1.1 / クラッシュ | 共有シートの「画像を保存」に要る `NSPhotoLibraryAddUsageDescription` を入れた。ないと保存した瞬間に落ちる |
 | 暗号化の申告 | 輸出規制 | `ITSAppUsesNonExemptEncryption = false`（通信も暗号化もしない） |
 | Privacy manifest | ITMS-91053 | MyGo がコードから作って入れる（`PrivacyInfo.xcprivacy`） |
-| アイコン | 2.3 / アップロード | `resources/icon.png`（1024×1024、アルファなし）。元は `design/logo.svg` |
+| アイコン | 2.3 / アップロード | `resources/icon.png`（1024×1024、アルファなし）。紙に鉛筆で描いたロゴ。ロゴの素材は `design/` |
 | 起動画面 | 4.0 | `UILaunchScreen`（紙の色） |
 | iPad のマルチタスク | 4.0 Design | 4 方向に回る。Split View・Slide Over の狭い幅（320pt）で、アートボードのバー・設定・名前の変更が折り返すようにした |
 | データが消えない | 2.1 | アプリが裏に回るとき・終わるときに、待っている書き込みをすぐ書く（以前は 300 ms 後） |

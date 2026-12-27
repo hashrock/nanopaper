@@ -1,5 +1,10 @@
 # nanopaper
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/logo-white.png">
+  <img src="design/logo.png" width="240" alt="nanopaper">
+</picture>
+
 [MyGo](https://mygo.run/)（Go、Native UI）で作った無限キャンバスのデッサンアプリ。macOS と iPadOS で動く。
 
 ## セットアップ
