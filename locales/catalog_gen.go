@@ -37,7 +37,7 @@ func In(locale string) Messages { return Messages{locale} }
 // RatioA4Portrait says "A4 Portrait"
 // in the language the app shows.
 func RatioA4Portrait() string {
-	return i18n.Say(func(l string) string { return In(l).RatioA4Portrait() })
+	return Catalog.Say("ratioA4Portrait", nil)
 }
 
 // RatioA4Portrait says "A4 Portrait"
@@ -49,7 +49,7 @@ func (msgs Messages) RatioA4Portrait() string {
 // RatioA4Landscape says "A4 Landscape"
 // in the language the app shows.
 func RatioA4Landscape() string {
-	return i18n.Say(func(l string) string { return In(l).RatioA4Landscape() })
+	return Catalog.Say("ratioA4Landscape", nil)
 }
 
 // RatioA4Landscape says "A4 Landscape"
@@ -61,7 +61,7 @@ func (msgs Messages) RatioA4Landscape() string {
 // RatioSquare says "Square"
 // in the language the app shows.
 func RatioSquare() string {
-	return i18n.Say(func(l string) string { return In(l).RatioSquare() })
+	return Catalog.Say("ratioSquare", nil)
 }
 
 // RatioSquare says "Square"
@@ -73,7 +73,7 @@ func (msgs Messages) RatioSquare() string {
 // FlowLeft says "Left (manga)"
 // in the language the app shows.
 func FlowLeft() string {
-	return i18n.Say(func(l string) string { return In(l).FlowLeft() })
+	return Catalog.Say("flowLeft", nil)
 }
 
 // FlowLeft says "Left (manga)"
@@ -85,7 +85,7 @@ func (msgs Messages) FlowLeft() string {
 // FlowRight says "Right"
 // in the language the app shows.
 func FlowRight() string {
-	return i18n.Say(func(l string) string { return In(l).FlowRight() })
+	return Catalog.Say("flowRight", nil)
 }
 
 // FlowRight says "Right"
@@ -97,7 +97,7 @@ func (msgs Messages) FlowRight() string {
 // FlowDown says "Down"
 // in the language the app shows.
 func FlowDown() string {
-	return i18n.Say(func(l string) string { return In(l).FlowDown() })
+	return Catalog.Say("flowDown", nil)
 }
 
 // FlowDown says "Down"
@@ -109,7 +109,7 @@ func (msgs Messages) FlowDown() string {
 // NewPageRatio says "Proportions of a new page"
 // in the language the app shows.
 func NewPageRatio() string {
-	return i18n.Say(func(l string) string { return In(l).NewPageRatio() })
+	return Catalog.Say("newPageRatio", nil)
 }
 
 // NewPageRatio says "Proportions of a new page"
@@ -121,7 +121,7 @@ func (msgs Messages) NewPageRatio() string {
 // DragToCreate says "Drag to create"
 // in the language the app shows.
 func DragToCreate() string {
-	return i18n.Say(func(l string) string { return In(l).DragToCreate() })
+	return Catalog.Say("dragToCreate", nil)
 }
 
 // DragToCreate says "Drag to create"
@@ -133,7 +133,7 @@ func (msgs Messages) DragToCreate() string {
 // AddPage says "Add Page"
 // in the language the app shows.
 func AddPage() string {
-	return i18n.Say(func(l string) string { return In(l).AddPage() })
+	return Catalog.Say("addPage", nil)
 }
 
 // AddPage says "Add Page"
@@ -145,7 +145,7 @@ func (msgs Messages) AddPage() string {
 // PageN says "Page {n}"
 // in the language the app shows.
 func PageN(n int) string {
-	return i18n.Say(func(l string) string { return In(l).PageN(n) })
+	return Catalog.Say("pageN", map[string]any{"n": n})
 }
 
 // PageN says "Page {n}"
@@ -157,7 +157,7 @@ func (msgs Messages) PageN(n int) string {
 // MoveEarlier says "Move Earlier"
 // in the language the app shows.
 func MoveEarlier() string {
-	return i18n.Say(func(l string) string { return In(l).MoveEarlier() })
+	return Catalog.Say("moveEarlier", nil)
 }
 
 // MoveEarlier says "Move Earlier"
@@ -169,7 +169,7 @@ func (msgs Messages) MoveEarlier() string {
 // MoveLater says "Move Later"
 // in the language the app shows.
 func MoveLater() string {
-	return i18n.Say(func(l string) string { return In(l).MoveLater() })
+	return Catalog.Say("moveLater", nil)
 }
 
 // MoveLater says "Move Later"
@@ -181,7 +181,7 @@ func (msgs Messages) MoveLater() string {
 // Export says "Export"
 // in the language the app shows.
 func Export() string {
-	return i18n.Say(func(l string) string { return In(l).Export() })
+	return Catalog.Say("export", nil)
 }
 
 // Export says "Export"
@@ -193,7 +193,7 @@ func (msgs Messages) Export() string {
 // Duplicate says "Duplicate"
 // in the language the app shows.
 func Duplicate() string {
-	return i18n.Say(func(l string) string { return In(l).Duplicate() })
+	return Catalog.Say("duplicate", nil)
 }
 
 // Duplicate says "Duplicate"
@@ -205,7 +205,7 @@ func (msgs Messages) Duplicate() string {
 // DeleteKey says "Delete (Delete)"
 // in the language the app shows.
 func DeleteKey() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteKey() })
+	return Catalog.Say("deleteKey", nil)
 }
 
 // DeleteKey says "Delete (Delete)"
@@ -217,7 +217,7 @@ func (msgs Messages) DeleteKey() string {
 // Delete says "Delete"
 // in the language the app shows.
 func Delete() string {
-	return i18n.Say(func(l string) string { return In(l).Delete() })
+	return Catalog.Say("delete", nil)
 }
 
 // Delete says "Delete"
@@ -229,7 +229,7 @@ func (msgs Messages) Delete() string {
 // Done says "Done"
 // in the language the app shows.
 func Done() string {
-	return i18n.Say(func(l string) string { return In(l).Done() })
+	return Catalog.Say("done", nil)
 }
 
 // Done says "Done"
@@ -241,7 +241,7 @@ func (msgs Messages) Done() string {
 // PagesEmpty says "No pages yet. Add them by editing the artboards."
 // in the language the app shows.
 func PagesEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).PagesEmpty() })
+	return Catalog.Say("pagesEmpty", nil)
 }
 
 // PagesEmpty says "No pages yet. Add them by editing the artboards."
@@ -253,7 +253,7 @@ func (msgs Messages) PagesEmpty() string {
 // EditArtboards says "Edit Artboards"
 // in the language the app shows.
 func EditArtboards() string {
-	return i18n.Say(func(l string) string { return In(l).EditArtboards() })
+	return Catalog.Say("editArtboards", nil)
 }
 
 // EditArtboards says "Edit Artboards"
@@ -265,7 +265,7 @@ func (msgs Messages) EditArtboards() string {
 // EditArtboardsMenu says "Edit Artboards…"
 // in the language the app shows.
 func EditArtboardsMenu() string {
-	return i18n.Say(func(l string) string { return In(l).EditArtboardsMenu() })
+	return Catalog.Say("editArtboardsMenu", nil)
 }
 
 // EditArtboardsMenu says "Edit Artboards…"
@@ -277,7 +277,7 @@ func (msgs Messages) EditArtboardsMenu() string {
 // ExportAll says "{count, plural, one {Export # Page} other {Export All # Pages}}"
 // in the language the app shows.
 func ExportAll(count int) string {
-	return i18n.Say(func(l string) string { return In(l).ExportAll(count) })
+	return Catalog.Say("exportAll", map[string]any{"count": count})
 }
 
 // ExportAll says "{count, plural, one {Export # Page} other {Export All # Pages}}"
@@ -289,7 +289,7 @@ func (msgs Messages) ExportAll(count int) string {
 // ExportAllPages says "{count, plural, one {Export # Page} other {Export All # Pages}}"
 // in the language the app shows.
 func ExportAllPages(count int) string {
-	return i18n.Say(func(l string) string { return In(l).ExportAllPages(count) })
+	return Catalog.Say("exportAllPages", map[string]any{"count": count})
 }
 
 // ExportAllPages says "{count, plural, one {Export # Page} other {Export All # Pages}}"
@@ -301,7 +301,7 @@ func (msgs Messages) ExportAllPages(count int) string {
 // Exporting says "Exporting…"
 // in the language the app shows.
 func Exporting() string {
-	return i18n.Say(func(l string) string { return In(l).Exporting() })
+	return Catalog.Say("exporting", nil)
 }
 
 // Exporting says "Exporting…"
@@ -313,7 +313,7 @@ func (msgs Messages) Exporting() string {
 // ExportingProgress says "Exporting {done}/{total}"
 // in the language the app shows.
 func ExportingProgress(done int, total int) string {
-	return i18n.Say(func(l string) string { return In(l).ExportingProgress(done, total) })
+	return Catalog.Say("exportingProgress", map[string]any{"done": done, "total": total})
 }
 
 // ExportingProgress says "Exporting {done}/{total}"
@@ -325,7 +325,7 @@ func (msgs Messages) ExportingProgress(done int, total int) string {
 // ExportFailed says "Couldn’t Export"
 // in the language the app shows.
 func ExportFailed() string {
-	return i18n.Say(func(l string) string { return In(l).ExportFailed() })
+	return Catalog.Say("exportFailed", nil)
 }
 
 // ExportFailed says "Couldn’t Export"
@@ -337,7 +337,7 @@ func (msgs Messages) ExportFailed() string {
 // ExportFolder says "Folder to export the pages to"
 // in the language the app shows.
 func ExportFolder() string {
-	return i18n.Say(func(l string) string { return In(l).ExportFolder() })
+	return Catalog.Say("exportFolder", nil)
 }
 
 // ExportFolder says "Folder to export the pages to"
@@ -349,7 +349,7 @@ func (msgs Messages) ExportFolder() string {
 // ExportHere says "Export Here"
 // in the language the app shows.
 func ExportHere() string {
-	return i18n.Say(func(l string) string { return In(l).ExportHere() })
+	return Catalog.Say("exportHere", nil)
 }
 
 // ExportHere says "Export Here"
@@ -361,7 +361,7 @@ func (msgs Messages) ExportHere() string {
 // NothingToExport says "There is nothing to export"
 // in the language the app shows.
 func NothingToExport() string {
-	return i18n.Say(func(l string) string { return In(l).NothingToExport() })
+	return Catalog.Say("nothingToExport", nil)
 }
 
 // NothingToExport says "There is nothing to export"
@@ -373,7 +373,7 @@ func (msgs Messages) NothingToExport() string {
 // Untitled says "Untitled"
 // in the language the app shows.
 func Untitled() string {
-	return i18n.Say(func(l string) string { return In(l).Untitled() })
+	return Catalog.Say("untitled", nil)
 }
 
 // Untitled says "Untitled"
@@ -385,7 +385,7 @@ func (msgs Messages) Untitled() string {
 // Sketch says "Sketch"
 // in the language the app shows.
 func Sketch() string {
-	return i18n.Say(func(l string) string { return In(l).Sketch() })
+	return Catalog.Say("sketch", nil)
 }
 
 // Sketch says "Sketch"
@@ -397,7 +397,7 @@ func (msgs Messages) Sketch() string {
 // CopyName says "{name} copy"
 // in the language the app shows.
 func CopyName(name string) string {
-	return i18n.Say(func(l string) string { return In(l).CopyName(name) })
+	return Catalog.Say("copyName", map[string]any{"name": name})
 }
 
 // CopyName says "{name} copy"
@@ -409,7 +409,7 @@ func (msgs Messages) CopyName(name string) string {
 // Drawings says "Drawings"
 // in the language the app shows.
 func Drawings() string {
-	return i18n.Say(func(l string) string { return In(l).Drawings() })
+	return Catalog.Say("drawings", nil)
 }
 
 // Drawings says "Drawings"
@@ -421,7 +421,7 @@ func (msgs Messages) Drawings() string {
 // DrawingsKey says "Drawings (⌘O)"
 // in the language the app shows.
 func DrawingsKey() string {
-	return i18n.Say(func(l string) string { return In(l).DrawingsKey() })
+	return Catalog.Say("drawingsKey", nil)
 }
 
 // DrawingsKey says "Drawings (⌘O)"
@@ -433,7 +433,7 @@ func (msgs Messages) DrawingsKey() string {
 // DrawingsOf says "Drawings (⌘O) — {name}"
 // in the language the app shows.
 func DrawingsOf(name string) string {
-	return i18n.Say(func(l string) string { return In(l).DrawingsOf(name) })
+	return Catalog.Say("drawingsOf", map[string]any{"name": name})
 }
 
 // DrawingsOf says "Drawings (⌘O) — {name}"
@@ -445,7 +445,7 @@ func (msgs Messages) DrawingsOf(name string) string {
 // NewDrawing says "New"
 // in the language the app shows.
 func NewDrawing() string {
-	return i18n.Say(func(l string) string { return In(l).NewDrawing() })
+	return Catalog.Say("newDrawing", nil)
 }
 
 // NewDrawing says "New"
@@ -457,7 +457,7 @@ func (msgs Messages) NewDrawing() string {
 // CloseKey says "Close (Esc)"
 // in the language the app shows.
 func CloseKey() string {
-	return i18n.Say(func(l string) string { return In(l).CloseKey() })
+	return Catalog.Say("closeKey", nil)
 }
 
 // CloseKey says "Close (Esc)"
@@ -469,7 +469,7 @@ func (msgs Messages) CloseKey() string {
 // Close says "Close"
 // in the language the app shows.
 func Close() string {
-	return i18n.Say(func(l string) string { return In(l).Close() })
+	return Catalog.Say("close", nil)
 }
 
 // Close says "Close"
@@ -481,7 +481,7 @@ func (msgs Messages) Close() string {
 // Rename says "Rename"
 // in the language the app shows.
 func Rename() string {
-	return i18n.Say(func(l string) string { return In(l).Rename() })
+	return Catalog.Say("rename", nil)
 }
 
 // Rename says "Rename"
@@ -493,7 +493,7 @@ func (msgs Messages) Rename() string {
 // RenameMenu says "Rename…"
 // in the language the app shows.
 func RenameMenu() string {
-	return i18n.Say(func(l string) string { return In(l).RenameMenu() })
+	return Catalog.Say("renameMenu", nil)
 }
 
 // RenameMenu says "Rename…"
@@ -505,7 +505,7 @@ func (msgs Messages) RenameMenu() string {
 // Name says "Name"
 // in the language the app shows.
 func Name() string {
-	return i18n.Say(func(l string) string { return In(l).Name() })
+	return Catalog.Say("name", nil)
 }
 
 // Name says "Name"
@@ -517,7 +517,7 @@ func (msgs Messages) Name() string {
 // Cancel says "Cancel"
 // in the language the app shows.
 func Cancel() string {
-	return i18n.Say(func(l string) string { return In(l).Cancel() })
+	return Catalog.Say("cancel", nil)
 }
 
 // Cancel says "Cancel"
@@ -529,7 +529,7 @@ func (msgs Messages) Cancel() string {
 // RenameDone says "Rename"
 // in the language the app shows.
 func RenameDone() string {
-	return i18n.Say(func(l string) string { return In(l).RenameDone() })
+	return Catalog.Say("renameDone", nil)
 }
 
 // RenameDone says "Rename"
@@ -541,7 +541,7 @@ func (msgs Messages) RenameDone() string {
 // DeleteDrawing says "Delete “{name}”?"
 // in the language the app shows.
 func DeleteDrawing(name string) string {
-	return i18n.Say(func(l string) string { return In(l).DeleteDrawing(name) })
+	return Catalog.Say("deleteDrawing", map[string]any{"name": name})
 }
 
 // DeleteDrawing says "Delete “{name}”?"
@@ -553,7 +553,7 @@ func (msgs Messages) DeleteDrawing(name string) string {
 // DeleteDrawingNote says "It moves to the trash folder in the app’s data."
 // in the language the app shows.
 func DeleteDrawingNote() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteDrawingNote() })
+	return Catalog.Say("deleteDrawingNote", nil)
 }
 
 // DeleteDrawingNote says "It moves to the trash folder in the app’s data."
@@ -565,7 +565,7 @@ func (msgs Messages) DeleteDrawingNote() string {
 // DeleteMenu says "Delete…"
 // in the language the app shows.
 func DeleteMenu() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteMenu() })
+	return Catalog.Say("deleteMenu", nil)
 }
 
 // DeleteMenu says "Delete…"
@@ -577,7 +577,7 @@ func (msgs Messages) DeleteMenu() string {
 // OpenDrawing says "Open “{name}”"
 // in the language the app shows.
 func OpenDrawing(name string) string {
-	return i18n.Say(func(l string) string { return In(l).OpenDrawing(name) })
+	return Catalog.Say("openDrawing", map[string]any{"name": name})
 }
 
 // OpenDrawing says "Open “{name}”"
@@ -589,7 +589,7 @@ func (msgs Messages) OpenDrawing(name string) string {
 // DrawingActions says "Actions for “{name}”"
 // in the language the app shows.
 func DrawingActions(name string) string {
-	return i18n.Say(func(l string) string { return In(l).DrawingActions(name) })
+	return Catalog.Say("drawingActions", map[string]any{"name": name})
 }
 
 // DrawingActions says "Actions for “{name}”"
@@ -601,7 +601,7 @@ func (msgs Messages) DrawingActions(name string) string {
 // Open says "Open…"
 // in the language the app shows.
 func Open() string {
-	return i18n.Say(func(l string) string { return In(l).Open() })
+	return Catalog.Say("open", nil)
 }
 
 // Open says "Open…"
@@ -613,7 +613,7 @@ func (msgs Messages) Open() string {
 // Settings says "Settings"
 // in the language the app shows.
 func Settings() string {
-	return i18n.Say(func(l string) string { return In(l).Settings() })
+	return Catalog.Say("settings", nil)
 }
 
 // Settings says "Settings"
@@ -625,7 +625,7 @@ func (msgs Messages) Settings() string {
 // SettingsMenu says "Settings…"
 // in the language the app shows.
 func SettingsMenu() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsMenu() })
+	return Catalog.Say("settingsMenu", nil)
 }
 
 // SettingsMenu says "Settings…"
@@ -637,7 +637,7 @@ func (msgs Messages) SettingsMenu() string {
 // ToolbarSide says "Toolbar position"
 // in the language the app shows.
 func ToolbarSide() string {
-	return i18n.Say(func(l string) string { return In(l).ToolbarSide() })
+	return Catalog.Say("toolbarSide", nil)
 }
 
 // ToolbarSide says "Toolbar position"
@@ -649,7 +649,7 @@ func (msgs Messages) ToolbarSide() string {
 // Left says "Left"
 // in the language the app shows.
 func Left() string {
-	return i18n.Say(func(l string) string { return In(l).Left() })
+	return Catalog.Say("left", nil)
 }
 
 // Left says "Left"
@@ -661,7 +661,7 @@ func (msgs Messages) Left() string {
 // Right says "Right"
 // in the language the app shows.
 func Right() string {
-	return i18n.Say(func(l string) string { return In(l).Right() })
+	return Catalog.Say("right", nil)
 }
 
 // Right says "Right"
@@ -673,7 +673,7 @@ func (msgs Messages) Right() string {
 // ExportSize says "Page export (long side, px)"
 // in the language the app shows.
 func ExportSize() string {
-	return i18n.Say(func(l string) string { return In(l).ExportSize() })
+	return Catalog.Say("exportSize", nil)
 }
 
 // ExportSize says "Page export (long side, px)"
@@ -685,7 +685,7 @@ func (msgs Messages) ExportSize() string {
 // ExportSizeLabel says "Size of exported pages"
 // in the language the app shows.
 func ExportSizeLabel() string {
-	return i18n.Say(func(l string) string { return In(l).ExportSizeLabel() })
+	return Catalog.Say("exportSizeLabel", nil)
 }
 
 // ExportSizeLabel says "Size of exported pages"
@@ -697,7 +697,7 @@ func (msgs Messages) ExportSizeLabel() string {
 // NextPage says "Next page"
 // in the language the app shows.
 func NextPage() string {
-	return i18n.Say(func(l string) string { return In(l).NextPage() })
+	return Catalog.Say("nextPage", nil)
 }
 
 // NextPage says "Next page"
@@ -709,7 +709,7 @@ func (msgs Messages) NextPage() string {
 // NextPageLabel says "Where the next page goes"
 // in the language the app shows.
 func NextPageLabel() string {
-	return i18n.Say(func(l string) string { return In(l).NextPageLabel() })
+	return Catalog.Say("nextPageLabel", nil)
 }
 
 // NextPageLabel says "Where the next page goes"
@@ -721,7 +721,7 @@ func (msgs Messages) NextPageLabel() string {
 // DrawWith says "Draw with"
 // in the language the app shows.
 func DrawWith() string {
-	return i18n.Say(func(l string) string { return In(l).DrawWith() })
+	return Catalog.Say("drawWith", nil)
 }
 
 // DrawWith says "Draw with"
@@ -733,7 +733,7 @@ func (msgs Messages) DrawWith() string {
 // FingersAndPen says "Fingers and pen"
 // in the language the app shows.
 func FingersAndPen() string {
-	return i18n.Say(func(l string) string { return In(l).FingersAndPen() })
+	return Catalog.Say("fingersAndPen", nil)
 }
 
 // FingersAndPen says "Fingers and pen"
@@ -745,7 +745,7 @@ func (msgs Messages) FingersAndPen() string {
 // PencilOnly says "Apple Pencil only"
 // in the language the app shows.
 func PencilOnly() string {
-	return i18n.Say(func(l string) string { return In(l).PencilOnly() })
+	return Catalog.Say("pencilOnly", nil)
 }
 
 // PencilOnly says "Apple Pencil only"
@@ -757,7 +757,7 @@ func (msgs Messages) PencilOnly() string {
 // ToolPencil says "Pencil (P)"
 // in the language the app shows.
 func ToolPencil() string {
-	return i18n.Say(func(l string) string { return In(l).ToolPencil() })
+	return Catalog.Say("toolPencil", nil)
 }
 
 // ToolPencil says "Pencil (P)"
@@ -769,7 +769,7 @@ func (msgs Messages) ToolPencil() string {
 // ToolPen says "Pen (B)"
 // in the language the app shows.
 func ToolPen() string {
-	return i18n.Say(func(l string) string { return In(l).ToolPen() })
+	return Catalog.Say("toolPen", nil)
 }
 
 // ToolPen says "Pen (B)"
@@ -781,7 +781,7 @@ func (msgs Messages) ToolPen() string {
 // ToolEraser says "Eraser (E)"
 // in the language the app shows.
 func ToolEraser() string {
-	return i18n.Say(func(l string) string { return In(l).ToolEraser() })
+	return Catalog.Say("toolEraser", nil)
 }
 
 // ToolEraser says "Eraser (E)"
@@ -793,7 +793,7 @@ func (msgs Messages) ToolEraser() string {
 // ToolSelect says "Select (V)"
 // in the language the app shows.
 func ToolSelect() string {
-	return i18n.Say(func(l string) string { return In(l).ToolSelect() })
+	return Catalog.Say("toolSelect", nil)
 }
 
 // ToolSelect says "Select (V)"
@@ -805,7 +805,7 @@ func (msgs Messages) ToolSelect() string {
 // Size says "Size"
 // in the language the app shows.
 func Size() string {
-	return i18n.Say(func(l string) string { return In(l).Size() })
+	return Catalog.Say("size", nil)
 }
 
 // Size says "Size"
@@ -817,7 +817,7 @@ func (msgs Messages) Size() string {
 // SizeKey says "Size ([ ])"
 // in the language the app shows.
 func SizeKey() string {
-	return i18n.Say(func(l string) string { return In(l).SizeKey() })
+	return Catalog.Say("sizeKey", nil)
 }
 
 // SizeKey says "Size ([ ])"
@@ -829,7 +829,7 @@ func (msgs Messages) SizeKey() string {
 // Pencil says "Pencil"
 // in the language the app shows.
 func Pencil() string {
-	return i18n.Say(func(l string) string { return In(l).Pencil() })
+	return Catalog.Say("pencil", nil)
 }
 
 // Pencil says "Pencil"
@@ -841,7 +841,7 @@ func (msgs Messages) Pencil() string {
 // PencilGrain says "Paper grain"
 // in the language the app shows.
 func PencilGrain() string {
-	return i18n.Say(func(l string) string { return In(l).PencilGrain() })
+	return Catalog.Say("pencilGrain", nil)
 }
 
 // PencilGrain says "Paper grain"
@@ -853,7 +853,7 @@ func (msgs Messages) PencilGrain() string {
 // PencilSmooth says "Smooth"
 // in the language the app shows.
 func PencilSmooth() string {
-	return i18n.Say(func(l string) string { return In(l).PencilSmooth() })
+	return Catalog.Say("pencilSmooth", nil)
 }
 
 // PencilSmooth says "Smooth"
@@ -865,7 +865,7 @@ func (msgs Messages) PencilSmooth() string {
 // PencilTexture says "Pencil texture"
 // in the language the app shows.
 func PencilTexture() string {
-	return i18n.Say(func(l string) string { return In(l).PencilTexture() })
+	return Catalog.Say("pencilTexture", nil)
 }
 
 // PencilTexture says "Pencil texture"
@@ -877,7 +877,7 @@ func (msgs Messages) PencilTexture() string {
 // DrawWithFingers says "Draw with fingers"
 // in the language the app shows.
 func DrawWithFingers() string {
-	return i18n.Say(func(l string) string { return In(l).DrawWithFingers() })
+	return Catalog.Say("drawWithFingers", nil)
 }
 
 // DrawWithFingers says "Draw with fingers"
@@ -889,7 +889,7 @@ func (msgs Messages) DrawWithFingers() string {
 // UndoKey says "Undo (⌘Z)"
 // in the language the app shows.
 func UndoKey() string {
-	return i18n.Say(func(l string) string { return In(l).UndoKey() })
+	return Catalog.Say("undoKey", nil)
 }
 
 // UndoKey says "Undo (⌘Z)"
@@ -901,7 +901,7 @@ func (msgs Messages) UndoKey() string {
 // RedoKey says "Redo (⇧⌘Z)"
 // in the language the app shows.
 func RedoKey() string {
-	return i18n.Say(func(l string) string { return In(l).RedoKey() })
+	return Catalog.Say("redoKey", nil)
 }
 
 // RedoKey says "Redo (⇧⌘Z)"
@@ -913,7 +913,7 @@ func (msgs Messages) RedoKey() string {
 // ResetView says "Reset to 100%, no rotation"
 // in the language the app shows.
 func ResetView() string {
-	return i18n.Say(func(l string) string { return In(l).ResetView() })
+	return Catalog.Say("resetView", nil)
 }
 
 // ResetView says "Reset to 100%, no rotation"
@@ -925,7 +925,7 @@ func (msgs Messages) ResetView() string {
 // ResetViewKey says "Reset to 100%, no rotation (⌘0)"
 // in the language the app shows.
 func ResetViewKey() string {
-	return i18n.Say(func(l string) string { return In(l).ResetViewKey() })
+	return Catalog.Say("resetViewKey", nil)
 }
 
 // ResetViewKey says "Reset to 100%, no rotation (⌘0)"
@@ -937,7 +937,7 @@ func (msgs Messages) ResetViewKey() string {
 // DeleteSelection says "Delete Selection (Delete)"
 // in the language the app shows.
 func DeleteSelection() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteSelection() })
+	return Catalog.Say("deleteSelection", nil)
 }
 
 // DeleteSelection says "Delete Selection (Delete)"
@@ -949,7 +949,7 @@ func (msgs Messages) DeleteSelection() string {
 // Artboards says "Artboards (F)"
 // in the language the app shows.
 func Artboards() string {
-	return i18n.Say(func(l string) string { return In(l).Artboards() })
+	return Catalog.Say("artboards", nil)
 }
 
 // Artboards says "Artboards (F)"
@@ -961,7 +961,7 @@ func (msgs Messages) Artboards() string {
 // Pages says "Pages"
 // in the language the app shows.
 func Pages() string {
-	return i18n.Say(func(l string) string { return In(l).Pages() })
+	return Catalog.Say("pages", nil)
 }
 
 // Pages says "Pages"
@@ -973,7 +973,7 @@ func (msgs Messages) Pages() string {
 // ExportPNG says "Export as PNG"
 // in the language the app shows.
 func ExportPNG() string {
-	return i18n.Say(func(l string) string { return In(l).ExportPNG() })
+	return Catalog.Say("exportPNG", nil)
 }
 
 // ExportPNG says "Export as PNG"
@@ -985,7 +985,7 @@ func (msgs Messages) ExportPNG() string {
 // ExportScreen says "Export Screen"
 // in the language the app shows.
 func ExportScreen() string {
-	return i18n.Say(func(l string) string { return In(l).ExportScreen() })
+	return Catalog.Say("exportScreen", nil)
 }
 
 // ExportScreen says "Export Screen"
@@ -997,7 +997,7 @@ func (msgs Messages) ExportScreen() string {
 // ExportSelection says "Export Selection"
 // in the language the app shows.
 func ExportSelection() string {
-	return i18n.Say(func(l string) string { return In(l).ExportSelection() })
+	return Catalog.Say("exportSelection", nil)
 }
 
 // ExportSelection says "Export Selection"
@@ -1009,7 +1009,7 @@ func (msgs Messages) ExportSelection() string {
 // ExportDrawing says "Export Whole Drawing"
 // in the language the app shows.
 func ExportDrawing() string {
-	return i18n.Say(func(l string) string { return In(l).ExportDrawing() })
+	return Catalog.Say("exportDrawing", nil)
 }
 
 // ExportDrawing says "Export Whole Drawing"
@@ -1021,7 +1021,7 @@ func (msgs Messages) ExportDrawing() string {
 // More says "More"
 // in the language the app shows.
 func More() string {
-	return i18n.Say(func(l string) string { return In(l).More() })
+	return Catalog.Say("more", nil)
 }
 
 // More says "More"
@@ -1033,7 +1033,7 @@ func (msgs Messages) More() string {
 // ClearAll says "Clear All"
 // in the language the app shows.
 func ClearAll() string {
-	return i18n.Say(func(l string) string { return In(l).ClearAll() })
+	return Catalog.Say("clearAll", nil)
 }
 
 // ClearAll says "Clear All"
@@ -1045,7 +1045,7 @@ func (msgs Messages) ClearAll() string {
 // ToolFill says "Lasso Fill (G)"
 // in the language the app shows.
 func ToolFill() string {
-	return i18n.Say(func(l string) string { return In(l).ToolFill() })
+	return Catalog.Say("toolFill", nil)
 }
 
 // ToolFill says "Lasso Fill (G)"
@@ -1057,7 +1057,7 @@ func (msgs Messages) ToolFill() string {
 // ColorN says "Color {n}"
 // in the language the app shows.
 func ColorN(n int) string {
-	return i18n.Say(func(l string) string { return In(l).ColorN(n) })
+	return Catalog.Say("colorN", map[string]any{"n": n})
 }
 
 // ColorN says "Color {n}"
@@ -1069,7 +1069,7 @@ func (msgs Messages) ColorN(n int) string {
 // Layers says "Layers"
 // in the language the app shows.
 func Layers() string {
-	return i18n.Say(func(l string) string { return In(l).Layers() })
+	return Catalog.Say("layers", nil)
 }
 
 // Layers says "Layers"
@@ -1081,7 +1081,7 @@ func (msgs Messages) Layers() string {
 // LayerN says "Layer {n}"
 // in the language the app shows.
 func LayerN(n int) string {
-	return i18n.Say(func(l string) string { return In(l).LayerN(n) })
+	return Catalog.Say("layerN", map[string]any{"n": n})
 }
 
 // LayerN says "Layer {n}"
@@ -1093,7 +1093,7 @@ func (msgs Messages) LayerN(n int) string {
 // HideLayer says "Hide Layer"
 // in the language the app shows.
 func HideLayer() string {
-	return i18n.Say(func(l string) string { return In(l).HideLayer() })
+	return Catalog.Say("hideLayer", nil)
 }
 
 // HideLayer says "Hide Layer"
@@ -1105,7 +1105,7 @@ func (msgs Messages) HideLayer() string {
 // ShowLayer says "Show Layer"
 // in the language the app shows.
 func ShowLayer() string {
-	return i18n.Say(func(l string) string { return In(l).ShowLayer() })
+	return Catalog.Say("showLayer", nil)
 }
 
 // ShowLayer says "Show Layer"
@@ -1117,7 +1117,7 @@ func (msgs Messages) ShowLayer() string {
 // AddLayer says "Add Layer"
 // in the language the app shows.
 func AddLayer() string {
-	return i18n.Say(func(l string) string { return In(l).AddLayer() })
+	return Catalog.Say("addLayer", nil)
 }
 
 // AddLayer says "Add Layer"
@@ -1129,7 +1129,7 @@ func (msgs Messages) AddLayer() string {
 // LayerUp says "Move Layer Up"
 // in the language the app shows.
 func LayerUp() string {
-	return i18n.Say(func(l string) string { return In(l).LayerUp() })
+	return Catalog.Say("layerUp", nil)
 }
 
 // LayerUp says "Move Layer Up"
@@ -1141,7 +1141,7 @@ func (msgs Messages) LayerUp() string {
 // LayerDown says "Move Layer Down"
 // in the language the app shows.
 func LayerDown() string {
-	return i18n.Say(func(l string) string { return In(l).LayerDown() })
+	return Catalog.Say("layerDown", nil)
 }
 
 // LayerDown says "Move Layer Down"
@@ -1153,7 +1153,7 @@ func (msgs Messages) LayerDown() string {
 // DeleteLayer says "Delete Layer"
 // in the language the app shows.
 func DeleteLayer() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteLayer() })
+	return Catalog.Say("deleteLayer", nil)
 }
 
 // DeleteLayer says "Delete Layer"

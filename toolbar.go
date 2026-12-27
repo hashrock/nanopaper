@@ -243,8 +243,7 @@ func (a *app) sizeFlash(side ui.Side, open *ui.Signal[bool]) {
 	ctx := ui.Current()
 	var timer *time.Timer
 	first := true
-	ui.Effect(func() {
-		a.size.Get()
+	ui.Watch(a.size.Get, func(_, _ float64) {
 		if first || open.Peek() {
 			first = false
 			return
