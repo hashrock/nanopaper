@@ -82,7 +82,42 @@ func (b *batch) addStroke(s *Stroke, t target) {
 		return
 	}
 	b.addSegs(s, s.level(t.zoom*t.unitPx, lodPx), t)
+	b.addStart(s, nil, t)
 }
+
+// addStart appends the dot at the start of a stroke still shorter than it
+// is wide, extra being its predicted samples. A line gathers its darkness
+// along a radius to each side, so one just begun is far lighter than the
+// single dot of its first sample: the stroke would flash dark and fade as
+// its second sample came. The dot makes up for what the line lacks, less
+// as it grows, and is gone once it is as long as wide.
+func (b *batch) addStart(s *Stroke, extra []Point, t target) {
+	if s.Brush == BrushFill || len(s.Pts) == 0 || len(s.Pts)+len(extra) < 2 {
+		return // a single sample is a dot already
+	}
+	a := s.Pts[0]
+	pr := pressureCurve(a.Pressure)
+	r := s.radiusAt(pr)
+	var l float32
+	last := a
+	for _, pts := range [2][]Point{s.Pts[1:], extra} {
+		for _, p := range pts {
+			l += float32(math.Hypot(float64(p.X-last.X), float64(p.Y-last.Y)))
+			if l >= 2*r {
+				return
+			}
+			last = p
+		}
+	}
+	n := len(b.data)
+	b.addSegs(s, []float32{a.X, a.Y, a.X, a.Y, r, r, pr, pr}, t)
+	if len(b.data) > n {
+		b.data[n+flowAt] *= 1 - l/(2*r)
+	}
+}
+
+// flowAt is where an instance's flow is in its data.
+const flowAt = 13
 
 // Level of detail: segments shorter than lodPx device pixels merge into
 // one instance with their neighbours, unless the chord would stray from
@@ -338,6 +373,7 @@ func (l *liveDraw) draw(p *ui.Painter, s *Stroke, predicted []Point, t target) {
 	}
 	l.tail.reset()
 	l.tail.addSegs(s, s.tailSegs(stable, predicted), t)
+	l.tail.addStart(s, predicted, t)
 	l.held.draw(p, t)
 	l.tail.draw(p, t)
 }
