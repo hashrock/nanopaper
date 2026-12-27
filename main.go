@@ -231,7 +231,14 @@ var (
 
 func (a *app) layout() {
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(paperColor)).Children(func() {
-		a.canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+		// The canvas goes on under the status bar and the home indicator, to
+		// the screen's edges: MyGo keeps the view, and so the controls, inside
+		// them, and a strip there would show no paper.
+		safe := ui.Current().SafeArea()
+		a.canvas = ui.Box().Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
+			in := safe.Get()
+			return s.Of(s.Top(-in.Top), s.Right(-in.Right), s.Bottom(-in.Bottom), s.Left(-in.Left))
+		}), s.Dynamic(func() s.Attr {
 			switch Tool(a.tool.Get()) {
 			case ToolEraser:
 				return s.Cursor(s.CursorNone)

@@ -64,3 +64,30 @@ func TestSheet(t *testing.T) {
 		}
 	}
 }
+
+// TestCanvasToEdges: the canvas goes under what the system draws at the
+// screen's edges, and draws there; the controls stay clear of it.
+func TestCanvasToEdges(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 800, 600)
+	tt.SetInsets(24, 0, 20, 0)
+	tt.Frame()
+	if b := a.canvas.Bounds(); b != (ui.Rect{W: 800, H: 600}) {
+		t.Fatalf("the canvas is %v, not the whole window", b)
+	}
+	a.tool.Set(int(ToolInk))
+	a.size.Set(6)
+	drag(tt, ui.Point{X: 300, Y: 592}, ui.Point{X: 400, Y: 592}, ui.Point{X: 500, Y: 592})
+	if len(a.doc.Strokes) != 1 {
+		t.Fatalf("drawing at the bottom edge made %d strokes", len(a.doc.Strokes))
+	}
+	for range 3 {
+		a.canvas.Repaint()
+		tt.Frame()
+		img := tt.Image()
+		sc := float32(img.Bounds().Dx()) / 800
+		if v := img.RGBAAt(int(400*sc), int(592*sc)).G; v > 90 {
+			t.Errorf("the stroke at the bottom edge does not show: %d", v)
+		}
+	}
+}
