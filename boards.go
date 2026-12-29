@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 // Pages (boards): rectangles of the drawing kept with it, each exported as
@@ -407,6 +408,7 @@ var (
 	boardDim  = s.RGBA(30, 28, 24, 0.06)
 	boardSelC = s.RGB(38, 110, 230)
 	pageLabel = s.Of(s.FontSize(11))
+	dimValues = dimShader.NewValues().Color(dimShader.Uniform("Dim"), boardDim)
 )
 
 // paintBoards draws the pages, and while they are edited, the one
@@ -415,15 +417,12 @@ func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
 	editing := a.boardMode.Peek()
 	if editing {
 		// The paper off the pages dimmed a little, so they stand out.
-		var off ui.Path
-		off.MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close()
-		for _, b := range a.doc.Boards {
+		pages := make([]Rect, len(a.doc.Boards))
+		for i, b := range a.doc.Boards {
 			x0, y0, x1, y1 := a.boardScreen(b)
-			x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
-			off.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
+			pages[i] = Rect{x0 + r.X, y0 + r.Y, x1 + r.X, y1 + r.Y}
 		}
-		off.FillRule(ui.EvenOdd)
-		p.FillPath(&off, boardDim)
+		dimShader.DrawInstances(p, shader.Instances{Rects: offPages(r, pages)}, shader.Options{Values: dimValues})
 	}
 	sel := a.boardSel.Peek()
 	for i, b := range a.doc.Boards {
@@ -432,8 +431,6 @@ func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
 		if x1 < r.X || y1 < r.Y-tabH || x0 > r.X+r.W || y0 > r.Y+r.H {
 			continue
 		}
-		var box ui.Path
-		box.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
 		line, tab, text := pageLine, s.RGBA(38, 38, 42, 0.07), pageText
 		if editing && i == sel {
 			line, tab, text = boardSelC, boardSelC, s.RGB(255, 255, 255)
@@ -442,7 +439,7 @@ func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
 		if editing && i == sel {
 			w = 2
 		}
-		p.StrokePath(&box, w, line)
+		strokeBox(p, x0, y0, x1, y1, w, line)
 		t := a.pageTab(i)
 		p.Fill(ui.Rect{X: r.X + t.X, Y: r.Y + t.Y, W: t.W, H: t.H}, tab, 4)
 		l := p.ShapeText(fmt.Sprint(i+1), pageLabel, 0)
@@ -462,6 +459,56 @@ func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
 			}
 		}
 	}
+}
+
+// offPages is r less the pages, in rectangles: rows of them between the
+// pages' tops and bottoms. Where two pages lie over each other counts as
+// off them, three as on, and so on.
+//
+// Rectangles, not a path: MyGo draws a path's mask on the CPU, as large as
+// the canvas here, and anew each frame the canvas's box changes, as it does
+// while the view turns.
+func offPages(r ui.Rect, pages []Rect) []ui.Rect {
+	ys := []float32{r.Y, r.Y + r.H}
+	for _, b := range pages {
+		for _, y := range [2]float32{b.Y0, b.Y1} {
+			if y > r.Y && y < r.Y+r.H {
+				ys = append(ys, y)
+			}
+		}
+	}
+	slices.Sort(ys)
+	ys = slices.Compact(ys)
+	var out []ui.Rect
+	var xs []float32
+	for i := range len(ys) - 1 {
+		y0, y1 := ys[i], ys[i+1]
+		// The sides of the canvas and of the pages in the row, in order:
+		// between each two of them, off the pages.
+		xs = append(xs[:0], r.X, r.X+r.W)
+		for _, b := range pages {
+			if b.Y0 <= y0 && b.Y1 >= y1 {
+				xs = append(xs, min(max(b.X0, r.X), r.X+r.W), min(max(b.X1, r.X), r.X+r.W))
+			}
+		}
+		slices.Sort(xs)
+		for k := 0; k < len(xs); k += 2 {
+			if xs[k+1] > xs[k] {
+				out = append(out, ui.Rect{X: xs[k], Y: y0, W: xs[k+1] - xs[k], H: y1 - y0})
+			}
+		}
+	}
+	return out
+}
+
+// strokeBox draws the outline of a box, w wide about its edges, as four
+// lines: a path's mask would take as many pixels as the box holds.
+func strokeBox(p *ui.Painter, x0, y0, x1, y1, w float32, c s.Color) {
+	h := w / 2
+	p.Fill(ui.Rect{X: x0 - h, Y: y0 - h, W: x1 - x0 + w, H: w}, c, 0)
+	p.Fill(ui.Rect{X: x0 - h, Y: y1 - h, W: x1 - x0 + w, H: w}, c, 0)
+	p.Fill(ui.Rect{X: x0 - h, Y: y0 + h, W: w, H: y1 - y0 - w}, c, 0)
+	p.Fill(ui.Rect{X: x1 - h, Y: y0 + h, W: w, H: y1 - y0 - w}, c, 0)
 }
 
 // boardBar is the bar at the bottom while the pages are edited.

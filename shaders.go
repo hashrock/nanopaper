@@ -214,3 +214,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	return image0Sample(clamp(From+pos*Step, vec2(0.5), image0Size()-0.5))
 }
 `
+
+// dimShader dims the paper off the pages while they are edited: one color,
+// Dim. MyGo fills a rectangle on a turned view with the whole of its
+// shader, too slow over a full iPad screen, as for tileShader.
+var dimShader = shader.MustCompile(dimSrc)
+
+const dimSrc = `package main
+
+var Dim vec4
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	return vec4(Dim.rgb*Dim.a, Dim.a)
+}
+`
