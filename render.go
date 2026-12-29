@@ -219,6 +219,7 @@ type cache struct {
 	zoomedAt time.Time
 	ov       overview
 	sheet    sheet
+	gesture  gestureSheet
 
 	tilesDrawn int // for tests
 }

@@ -387,7 +387,10 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 	a.unitPx = sc
 	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
 	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
-	if !a.showSheet(p, r) {
+	if !a.two.on {
+		a.cache.gesture.cv = nil // tens of megabytes, for the gesture only
+	}
+	if !a.showSheet(p, r) && !a.showGesture(p, r) {
 		a.paintTurned(p, r, func(r ui.Rect) { a.paintSheet(p, r) })
 	}
 	a.paintTurned(p, r, func(r ui.Rect) { a.paintOver(p, r) })
@@ -399,15 +402,19 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 // paintSheet paints the paper and the strokes on it, in a.view, over r.
 func (a *app) paintSheet(p *ui.Painter, r ui.Rect) {
 	v := a.view
+	a.paintPaper(p, r, v)
+	a.cache.hold = a.two.on
+	a.cache.turned = a.angle != 0
+	a.cache.draw(p, r, v, a.doc)
+}
+
+// paintPaper paints the paper over r, in the view v, where a GPU does.
+func (a *app) paintPaper(p *ui.Painter, r ui.Rect, v View) {
 	if p.Accelerated() {
 		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
 			Vec2(paperOffset, v.TX, v.TY).Color(paperPaper, paperColor)
 		paperShader.Draw(p, r, shader.Options{Values: paperValues})
 	}
-
-	a.cache.hold = a.two.on
-	a.cache.turned = a.angle != 0
-	a.cache.draw(p, r, v, a.doc)
 }
 
 // paintOver paints what goes over the sheet: the stroke being drawn, the
