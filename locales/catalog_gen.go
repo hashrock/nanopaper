@@ -130,6 +130,18 @@ func (msgs Messages) DragToCreate() string {
 	return Catalog.Format(msgs.locale, "dragToCreate", nil)
 }
 
+// MoveArt says "Move Drawing Too"
+// in the language the app shows.
+func MoveArt() string {
+	return Catalog.Say("moveArt", nil)
+}
+
+// MoveArt says "Move Drawing Too"
+// in the language of msgs.
+func (msgs Messages) MoveArt() string {
+	return Catalog.Format(msgs.locale, "moveArt", nil)
+}
+
 // AddPage says "Add Page"
 // in the language the app shows.
 func AddPage() string {

@@ -29,6 +29,7 @@ func (a *app) loadDrawing(id string) {
 	a.doc = d
 	a.cur, a.predicted = nil, a.predicted[:0]
 	a.panning = false
+	a.bd = boardDrag{}
 	a.two = twoFingers{}
 	a.cache = cache{}
 	a.angle, a.turnTo = 0, 0

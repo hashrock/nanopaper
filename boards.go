@@ -48,9 +48,7 @@ func (a *app) startBoards() {
 }
 
 func (a *app) stopBoards() {
-	if a.bd.on {
-		a.boardEnd(a.bd.last, true)
-	}
+	a.restBoards()
 	a.boardMode.Set(false)
 	a.boardSel.Set(-1)
 	a.canvas.Repaint()
@@ -85,6 +83,8 @@ type boardDrag struct {
 	moved bool
 	// next: pressed on the next page's preview, which a tap adds.
 	next bool
+	// art is the drawing in the page, moving with it, if it does (pageart.go).
+	art *pageArt
 }
 
 // boardHandle is how far from a handle, in DIPs, a press takes it: a
@@ -157,6 +157,9 @@ func (a *app) boardMove(pt ui.Point) {
 		// it drags once it has gone as far as a page kept is wide.
 		if d.next && max(dx, dy) < minBoard || dx+dy < 4 {
 			return
+		}
+		if d.hit.kind == hitBody && a.moveArt.Peek() {
+			d.art = a.liftArt(d.hit.i)
 		}
 	}
 	d.moved = true
@@ -253,13 +256,20 @@ func (a *app) boardEnd(pt ui.Point, canceled bool) {
 	}
 	moved := a.doc.Boards[d.hit.i]
 	a.doc.Boards[d.hit.i] = d.from
+	if d.art != nil {
+		a.putBack(d.art)
+	}
 	if canceled || !d.moved || moved == d.from {
 		a.canvas.Repaint()
 		return
 	}
 	b := slices.Clone(a.doc.Boards)
 	b[d.hit.i] = moved
-	a.doc.SetBoards(b)
+	if d.art != nil {
+		a.doc.MoveBoards(b, d.art.idx, a.movedArt(d.art, d.from, moved))
+	} else {
+		a.doc.SetBoards(b)
+	}
 	a.afterChange()
 }
 
@@ -297,6 +307,7 @@ func (a *app) nextBoard() (b Board, beside bool) {
 // addBoard adds the page nextBoard says; it is selected. The view stays, that
 // the next may follow it, unless the page is all out of it.
 func (a *app) addBoard() {
+	a.restBoards()
 	b, _ := a.nextBoard()
 	a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
 	a.afterChange()
@@ -340,6 +351,7 @@ func boxOf(ps ...ui.Point) Rect {
 // duplicateBoard copies the page i beside it, as addBoard would place the
 // next.
 func (a *app) duplicateBoard(i int) {
+	a.restBoards()
 	b := a.besideBoard(a.doc.Boards[i])
 	a.doc.SetBoards(slices.Insert(slices.Clone(a.doc.Boards), i+1, b))
 	a.afterChange()
@@ -451,6 +463,7 @@ func (a *app) showPage(i int) {
 
 // movePage moves the page i to j in the order.
 func (a *app) movePage(i, j int) {
+	a.restBoards()
 	if j < 0 || j >= len(a.doc.Boards) {
 		return
 	}
@@ -461,6 +474,7 @@ func (a *app) movePage(i, j int) {
 }
 
 func (a *app) deletePage(i int) {
+	a.restBoards()
 	if i < 0 || i >= len(a.doc.Boards) {
 		return
 	}
@@ -659,7 +673,7 @@ func dashBox(p *ui.Painter, r ui.Rect, x0, y0, x1, y1, w float32, c s.Color) {
 // boardBar is the bar at the bottom while the pages are edited.
 func (a *app) boardBar() {
 	ui.Show(a.boardMode, func() {
-		// Centered at the bottom, 560 wide at most: in a narrow window (Split
+		// Centered at the bottom, 820 wide at most: in a narrow window (Split
 		// View) as wide as it is, its controls going onto more lines.
 		ui.Row().Style(s.Position(s.Absolute), s.Bottom(18), s.Left(12), s.Right(12), s.Justify(s.Center)).Children(func() {
 			a.boardBarPanel()
@@ -676,7 +690,7 @@ func (a *app) boardBar() {
 }
 
 func (a *app) boardBarPanel() {
-	a.panel(ui.Row()).Style(s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
+	a.panel(ui.Row()).Style(s.Position(s.Relative), s.MaxWidth(820), s.Width(s.Fill), s.Wrap(true),
 		s.Padding(6, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			i := a.boardSel.Get()
@@ -704,8 +718,15 @@ func (a *app) boardBarPanel() {
 			ui.Button(locales.Duplicate()).OnClick(func() { a.duplicateBoard(i) })
 			iconButton(iconTrash, locales.DeleteKey()).OnClick(func() { a.deletePage(i) })
 		})
-		ui.Box().Style(s.Width(1), s.Height(22), s.Background(s.RGBA(0, 0, 0, 0.08)))
-		ui.Button(locales.Done()).OnClick(a.stopBoards)
+		// Kept together at the right, on a line of their own where all does
+		// not fit.
+		ui.Row().Style(s.MarginLeft(s.AutoMargin), s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// With a page selected or none: a finger or the pencil selects a
+			// page and moves it in one go.
+			ui.Switch(a.moveArt, locales.MoveArt()).Style(s.Height(32), s.FontSize(13), s.TextColor(ink))
+			ui.Box().Style(s.Width(1), s.Height(22), s.Background(s.RGBA(0, 0, 0, 0.08)))
+			ui.Button(locales.Done()).OnClick(a.stopBoards)
+		})
 	})
 }
 

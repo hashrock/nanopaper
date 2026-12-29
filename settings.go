@@ -27,6 +27,8 @@ type settings struct {
 	// NoPagePreview hides the next page's preview, which shows with no
 	// setting.
 	NoPagePreview bool `json:"noPagePreview,omitempty"`
+	// MoveArt moves the drawing in a page with it.
+	MoveArt bool `json:"moveArt,omitempty"`
 	// PencilSmooth draws the pencil without the paper's grain.
 	PencilSmooth bool `json:"pencilSmooth,omitempty"`
 	// PencilOnly has fingers pan on a touchscreen, the pencil alone drawing;
@@ -69,6 +71,7 @@ func (a *app) settingsNow() settings {
 		PageFlow:   a.pageFlow.Peek(),
 
 		NoPagePreview: !a.pagePreview.Peek(),
+		MoveArt:       a.moveArt.Peek(),
 
 		PencilSmooth: a.pencilSmooth.Peek() == 1,
 		Current:      a.current,
@@ -92,6 +95,7 @@ func (a *app) applySettings(st settings) {
 		a.pageFlow.Set(st.PageFlow)
 	}
 	a.pagePreview.Set(!st.NoPagePreview)
+	a.moveArt.Set(st.MoveArt)
 	smooth := 0
 	if st.PencilSmooth {
 		smooth = 1
@@ -148,6 +152,7 @@ func (a *app) settingsDialog() {
 		a.exportSize.Get()
 		a.pageFlow.Get()
 		a.pagePreview.Get()
+		a.moveArt.Get()
 		a.pencilSmooth.Get()
 		a.pencilOnly.Get()
 		if a.dataDir != "" {

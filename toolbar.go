@@ -230,6 +230,7 @@ func (a *app) controls(toolsRight bool) {
 			m.Item(locales.SettingsMenu()).Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
 			m.Separator()
 			m.Item(locales.ClearAll()).Danger().OnClick(func() {
+				a.restBoards()
 				a.clearSelection()
 				a.doc.Clear()
 				a.afterChange()
