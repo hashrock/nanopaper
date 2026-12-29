@@ -85,6 +85,8 @@ type app struct {
 	pageFlow   *ui.Signal[int]
 	// pagePreview shows the next page's preview while the pages are edited.
 	pagePreview *ui.Signal[bool]
+	// moveArt moves the drawing in a page with it (pageart.go).
+	moveArt *ui.Signal[bool]
 
 	// Editing the pages (artboards, boards.go): boardSel is the page
 	// selected (-1 for none), bd a page dragged; a page added has the
@@ -234,6 +236,7 @@ func newApp() *app {
 		exportSize:   ui.NewSignal(1),
 		pageFlow:     ui.NewSignal(0),
 		pagePreview:  ui.NewSignal(true),
+		moveArt:      ui.NewSignal(false),
 		boardMode:    ui.NewSignal(false),
 		boardSel:     ui.NewSignal(-1),
 		frameRatio:   ui.NewSignal(0),
@@ -431,6 +434,7 @@ func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
 		})
 	}
 
+	a.paintArt(p, r)
 	a.paintBoards(p, r)
 	a.paintSelection(p, r)
 
@@ -797,6 +801,7 @@ func (a *app) undo() {
 	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.restBoards()
 	a.clearSelection()
 	if a.doc.Undo() {
 		a.afterChange()
@@ -807,6 +812,7 @@ func (a *app) redo() {
 	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.restBoards()
 	a.clearSelection()
 	if a.doc.Redo() {
 		a.afterChange()

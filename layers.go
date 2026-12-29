@@ -133,6 +133,7 @@ func (a *app) showActiveLayer() {
 
 // changeLayers sets the layers, undoably, and shows them.
 func (a *app) changeLayers(ls []Layer, erased []int) {
+	a.restBoards()
 	a.clearSelection()
 	a.doc.SetLayers(ls, erased)
 	a.afterChange()

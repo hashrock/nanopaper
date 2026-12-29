@@ -299,8 +299,11 @@ func told(a *app, tt *ui.Tester) string {
 			fmt.Fprintln(&b, el.Role, el.Name, el.Value, el.Checked, el.Selected, el.Expanded, el.Disabled, el.Focused && el.Role == ui.RoleTextField)
 		}
 	}
-	return b.String()
+	// Not the time the gallery shows, which goes on between two presses.
+	return clock.ReplaceAllString(b.String(), "")
 }
+
+var clock = regexp.MustCompile(`\b\d{4}/\d{2}/\d{2} \d{2}:\d{2}\b`)
 
 // canvasTold is what a press on the canvas could change.
 func canvasTold(a *app) string {

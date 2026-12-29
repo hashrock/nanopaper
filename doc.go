@@ -68,6 +68,9 @@ type Stroke struct {
 	// hidden keeps it out of the cache's tiles while it is moved (and
 	// drawn moving each frame).
 	hidden bool
+	// home is the page it was in when a page last moved with its drawing
+	// (pageOf), none if zero; not saved.
+	home Board
 	// unbuilt says segs are not made yet, and bounds hold every point the
 	// curve can pass (ensure): strokes loaded are built as they are first
 	// needed, mostly as they come into view.
@@ -494,6 +497,20 @@ func (d *Document) Add(s *Stroke) {
 // Replace adds strokes and erases the strokes old, as one undoable
 // action, and returns where the strokes added are.
 func (d *Document) Replace(old []int, strokes []*Stroke) []int {
+	added := d.replace(old, strokes)
+	d.push(action{added: added, erased: append([]int(nil), old...)})
+	return added
+}
+
+// MoveBoards makes b the pages, adds strokes and erases the strokes old, as
+// one undoable action.
+func (d *Document) MoveBoards(b []Board, old []int, strokes []*Stroke) {
+	added := d.replace(old, strokes)
+	d.push(action{added: added, erased: old, boards: &[2][]Board{d.Boards, b}})
+	d.setBoards(b)
+}
+
+func (d *Document) replace(old []int, strokes []*Stroke) []int {
 	added := make([]int, len(strokes))
 	for n, s := range strokes {
 		s.build()
@@ -506,7 +523,6 @@ func (d *Document) Replace(old []int, strokes []*Stroke) []int {
 	for _, i := range old {
 		d.setDeleted(d.Strokes[i], true)
 	}
-	d.push(action{added: added, erased: append([]int(nil), old...)})
 	return added
 }
 
