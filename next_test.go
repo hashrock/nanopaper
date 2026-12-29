@@ -75,18 +75,37 @@ func TestNextBoardTap(t *testing.T) {
 	}
 }
 
-// TestNextBoardNot is where the preview is not: without pages, out of the
-// mode, where a page lies, and for a drag, which makes a page of its own.
-func TestNextBoardNot(t *testing.T) {
-	a, tt := nextApp(t, 0)
-	b, _ := a.nextBoard()
-	tapAt(a, tt, b)
-	if len(a.doc.Boards) != 0 {
-		t.Fatal("a tap adds the first page")
+// TestNextBoardFirst: without pages, the preview is of the first, as the
+// bar's button adds it; a tap anywhere on it adds that, and then the next
+// one's is beside it. Undone, it is back.
+func TestNextBoardFirst(t *testing.T) {
+	for _, angle := range []float32{0, 0.4} {
+		a, tt := nextApp(t, 0)
+		a.placeWorld(0, 0, 100, 100, 0.8, angle)
+		a.canvas.Repaint()
+		tt.Frame()
+		want, _ := a.nextBoard()
+		x0, y0, _, _ := a.boardScreen(want)
+		drag(tt, a.turn(x0+20, y0+20))
+		if len(a.doc.Boards) != 1 || a.doc.Boards[0] != want || a.boardSel.Peek() != 0 {
+			t.Fatalf("angle %v: pages %v, want one at %v", angle, a.doc.Boards, want)
+		}
+		if next, beside := a.nextBoard(); !beside || next != a.besideBoard(want) {
+			t.Errorf("angle %v: the next is at %v", angle, next)
+		}
+		a.undo()
+		tt.Frame()
+		if err := tt.Click(locales.AddPage()); err != nil || len(a.doc.Boards) != 1 || a.doc.Boards[0] != want {
+			t.Errorf("angle %v: the button adds %v (%v), the tap %v", angle, a.doc.Boards, err, want)
+		}
 	}
+}
 
-	a, tt = nextApp(t, 1)
-	b, _ = a.nextBoard()
+// TestNextBoardNot is where the preview is not: out of the mode, where a
+// page lies, and for a drag, which makes a page of its own.
+func TestNextBoardNot(t *testing.T) {
+	a, tt := nextApp(t, 1)
+	b, _ := a.nextBoard()
 	a.stopBoards()
 	if a.onNextBoard(ui.Point{X: b.X + 50, Y: b.Y + 50}) {
 		t.Error("the preview is there after the pages are done")

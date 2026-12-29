@@ -116,7 +116,7 @@ func (a *app) controls(toolsRight bool) {
 		railAt, actionsAt, sizeSide = s.Right(14), s.Left(14), ui.SideLeft
 	}
 	pagesOpen := ui.NewSignal(false)
-	ui.Column().Style(panel, s.Top(14), railAt).Children(func() {
+	a.float(ui.Column()).Style(panel, s.Top(14), railAt).Children(func() {
 		for _, t := range []struct {
 			tool Tool
 			icon *ui.SVG
@@ -149,7 +149,7 @@ func (a *app) controls(toolsRight bool) {
 			a.sizeFlash(sizeSide, sizeOpen)
 		})
 		ui.Popover(size, sizeOpen, func(p ui.Element) {
-			p.Style(popover, s.Padding(12), s.Gap(12), s.Width(268))
+			a.float(p).Style(popover, s.Padding(12), s.Gap(12), s.Width(268))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Size()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
@@ -176,7 +176,7 @@ func (a *app) controls(toolsRight bool) {
 	})
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
-	ui.Row().Style(panel, s.Top(14), actionsAt).Children(func() {
+	a.float(ui.Row()).Style(panel, s.Top(14), actionsAt).Children(func() {
 		// The gallery, once the app has a library (not in tests).
 		iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
 			Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)

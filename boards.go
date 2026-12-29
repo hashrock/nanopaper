@@ -313,19 +313,19 @@ func (a *app) duplicateBoard(i int) {
 	a.boardSel.Set(i + 1)
 }
 
-// The preview of the next page: while the pages are edited and there are
-// any, where addBoard would put the next shows, with a plus; a tap on it
-// adds the page there. A drag from it does as off the pages, and the pages
+// The preview of the next page: while the pages are edited, where addBoard
+// would put the next shows, the first too, with a plus; a tap on it adds
+// the page there. A drag from it does as off the pages, and the pages
 // and the handles lie over it.
 
 // nextShown reports whether the next page's preview shows: not while a page
 // is dragged out, which is the next itself.
 func (a *app) nextShown() bool {
-	return a.boardMode.Peek() && len(a.doc.Boards) > 0 && !(a.bd.on && a.bd.hit.kind == hitNew && a.bd.hit.i >= 0)
+	return a.boardMode.Peek() && !(a.bd.on && a.bd.hit.kind == hitNew && a.bd.hit.i >= 0)
 }
 
 // onNextBoard reports whether a tap at pt, which is on no page, adds the
-// next page: anywhere on its preview beside the last page, but only on the
+// next page: anywhere on its preview, but with pages there, only on the
 // plus of one in the middle of the canvas, which takes up most of it and
 // would leave no room to tap off the pages.
 func (a *app) onNextBoard(pt ui.Point) bool {
@@ -334,7 +334,7 @@ func (a *app) onNextBoard(pt ui.Point) bool {
 	}
 	b, beside := a.nextBoard()
 	x0, y0, x1, y1 := a.boardScreen(b)
-	if !beside {
+	if !beside && len(a.doc.Boards) > 0 {
 		cx, cy := (x0+x1)/2, (y0+y1)/2
 		return sq(pt.X-cx)+sq(pt.Y-cy) <= sq(nextPlus/2+4)
 	}
@@ -637,7 +637,7 @@ func (a *app) boardBar() {
 }
 
 func (a *app) boardBarPanel() {
-	ui.Row().Style(panel, s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
+	a.float(ui.Row()).Style(panel, s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
 		s.Padding(6, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			i := a.boardSel.Get()
@@ -683,7 +683,7 @@ func (a *app) boardBarLeave() {
 // pagesPanel is the list of pages, in a popover from anchor.
 func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side) {
 	ui.Popover(anchor, open, func(p ui.Element) {
-		p.Style(popover, s.Padding(8), s.Gap(2), s.Width(232))
+		a.float(p).Style(popover, s.Padding(8), s.Gap(2), s.Width(232))
 		// Made anew as the pages change: the popover's content is made once
 		// as it opens.
 		ui.Dynamic(func() {

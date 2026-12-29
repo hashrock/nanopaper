@@ -36,6 +36,10 @@ type app struct {
 	saver    *saver
 
 	canvas ui.Element
+	// floats are the controls over the canvas (controls.go); penOff is a
+	// touch of the pencil that went down on them, which they take.
+	floats []ui.Element
+	penOff bool
 
 	tool *ui.Signal[int]
 	size *ui.Signal[float64]
@@ -436,6 +440,9 @@ func (a *app) pointer(ev ui.PointerEvent) {
 	pt := a.unturn(ev.X, ev.Y)
 	switch ev.Kind {
 	case ui.PointerPress:
+		if b := a.canvas.Bounds(); a.onControls(ev.X+b.X, ev.Y+b.Y) {
+			return // between the buttons of a panel, which let it through
+		}
 		a.canvas.Focus()
 		if ev.Pointer == ui.PointerTouch {
 			a.fingerOnCanvas = true
@@ -940,13 +947,21 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 				a.pencilSeen = true
 				a.pencilOnly.Set(1)
 			}
-			a.begin(pt, pr)
+			// The module sees the pencil over all of the window: what goes
+			// down on the controls is theirs, which MyGo presses.
+			a.penOff = a.onControls(float32(sm.X), float32(sm.Y))
+			if !a.penOff {
+				a.begin(pt, pr)
+			}
 		case pencil.Moved:
-			a.move(pt, pr)
-		case pencil.Ended:
-			a.end(pt, false)
-		case pencil.Canceled:
-			a.end(pt, true)
+			if !a.penOff {
+				a.move(pt, pr)
+			}
+		case pencil.Ended, pencil.Canceled:
+			if !a.penOff {
+				a.end(pt, sm.Phase == pencil.Canceled)
+			}
+			a.penOff = false
 		}
 	}
 	a.sampleT = 0

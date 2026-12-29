@@ -239,7 +239,7 @@ func (a *app) layersButton(side ui.Side) {
 				s.FontSize(10), s.FontWeight(s.Bold), s.TextAlign(s.Center), tnum)
 		})
 	ui.Popover(btn, open, func(p ui.Element) {
-		p.Style(popover, s.Padding(8), s.Gap(2), s.Width(228))
+		a.float(p).Style(popover, s.Padding(8), s.Gap(2), s.Width(228))
 		ui.Dynamic(func() {
 			a.layersVer.Get()
 			active := a.layer.Get()
