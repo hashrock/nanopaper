@@ -393,17 +393,13 @@ func (a *app) paintNext(p *ui.Painter, r ui.Rect, pages []Rect) {
 	dimShader.DrawInstances(p, shader.Instances{Rects: offPages(in, pages)}, shader.Options{Values: nextValues})
 	dashBox(p, r, x0, y0, x1, y1, 1.5, nextLine)
 
-	// The plus in the middle of what shows of it, clear of the controls
-	// about an upright canvas; none where a page lies there.
-	if a.angle == 0 {
-		l, t := max(in.X, r.X+70), max(in.Y, r.Y+70)
-		in = ui.Rect{X: l, Y: t, W: min(in.X+in.W, r.X+r.W-70) - l, H: min(in.Y+in.H, r.Y+r.H-90) - t}
-	}
-	d := min(nextPlus, min(in.W, in.H)*0.6)
+	// The plus in its middle, on the canvas or not; none where a page lies
+	// there.
+	d := min(nextPlus, min(x1-x0, y1-y0)*0.6)
 	if d < 16 {
 		return
 	}
-	cx, cy := in.X+in.W/2, in.Y+in.H/2
+	cx, cy := (x0+x1)/2, (y0+y1)/2
 	for _, q := range pages {
 		if cx >= q.X0 && cx <= q.X1 && cy >= q.Y0 && cy <= q.Y1 {
 			return
