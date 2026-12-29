@@ -23,18 +23,34 @@ func padApp(t *testing.T) (*app, *ui.Tester) {
 	return a, tt
 }
 
-// pen presses with the pencil at p, moves it to by and lifts it: the module
-// tells of it, wherever it is, and MyGo what it is on.
+// pen presses with the pencil at p, moves it to to and lifts it, as an iPad
+// tells it: the module first, wherever it is, a batch of samples at a time,
+// with those it predicts, and the end twice; then MyGo, what it is on.
 func pen(a *app, tt *ui.Tester, p, to ui.Point) {
-	s := func(ph pencil.Phase, p ui.Point) {
-		a.pencilSamples([]pencil.Sample{{X: float64(p.X), Y: float64(p.Y), Pressure: 0.3, Phase: ph}})
+	penWith(a, tt, p, to, nil)
+}
+
+// penWith is pen with what else happens while the pencil is down.
+func penWith(a *app, tt *ui.Tester, p, to ui.Point, while func()) {
+	at := func(f float32) ui.Point { return ui.Point{X: p.X + (to.X-p.X)*f, Y: p.Y + (to.Y-p.Y)*f} }
+	s := func(ph pencil.Phase, p ui.Point, predicted bool) pencil.Sample {
+		return pencil.Sample{X: float64(p.X), Y: float64(p.Y), Pressure: 0.3, Phase: ph, Predicted: predicted}
+	}
+	a.pencilSamples([]pencil.Sample{s(pencil.Began, p, false), s(pencil.Moved, at(0.1), true)})
+	tt.UsePointer(ui.PointerPen, 0.3)
+	tt.Press(p, 0)
+	tt.Frame()
+	if while != nil {
+		while()
+	}
+	for _, f := range []float32{0.25, 0.75} {
+		a.pencilSamples([]pencil.Sample{s(pencil.Moved, at(f), false), s(pencil.Moved, at(f+0.25), false), s(pencil.Moved, at(f+0.5), true)})
+		tt.UsePointer(ui.PointerPen, 0.3)
+		tt.MoveTo(at(f + 0.25))
 		tt.Frame()
 	}
-	s(pencil.Began, p)
-	tt.Press(p, 0)
-	s(pencil.Moved, to)
-	tt.MoveTo(to)
-	s(pencil.Ended, to)
+	a.pencilSamples([]pencil.Sample{s(pencil.Ended, to, false), s(pencil.Ended, to, false)})
+	tt.UsePointer(ui.PointerPen, 0)
 	tt.Release(to)
 	tt.Frame()
 }

@@ -40,6 +40,10 @@ type app struct {
 	// touch of the pencil that went down on them, which they take.
 	floats []ui.Element
 	penOff bool
+	// penDown is the pencil down, since penAt its last sample: what it does
+	// is its own, whatever the hand with it touches (penHolds).
+	penDown bool
+	penAt   time.Time
 
 	tool *ui.Signal[int]
 	size *ui.Signal[float64]
@@ -441,6 +445,12 @@ func (a *app) eraserRadius() float32 { return float32(4 + a.size.Peek()*2) }
 
 func (a *app) pointer(ev ui.PointerEvent) {
 	pt := a.unturn(ev.X, ev.Y)
+	if a.penHolds() && (ev.Pointer == ui.PointerTouch || ev.Kind == ui.PointerCancel) {
+		// The hand holding the pencil, down or taken by the system: it
+		// neither does anything nor ends what the pencil does.
+		a.panning, a.touchDrawing = false, false
+		return
+	}
 	switch ev.Kind {
 	case ui.PointerPress:
 		if b := a.canvas.Bounds(); a.onControls(ev.X+b.X, ev.Y+b.Y) {
@@ -925,6 +935,10 @@ func (a *app) fingerTap(fingers int) {
 	}
 }
 
+// penHolds reports whether the pencil is down. One that has said nothing for
+// seconds is taken to have gone without a word: the fingers work again.
+func (a *app) penHolds() bool { return a.penDown && time.Since(a.penAt) < 3*time.Second }
+
 func (a *app) pencilSamples(samples []pencil.Sample) {
 	if !a.canvas.Valid() {
 		return
@@ -943,8 +957,15 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			continue
 		}
 		a.sampleT = sm.Time
+		a.penAt = time.Now()
 		switch sm.Phase {
 		case pencil.Began:
+			if a.touchDrawing || a.bd.on {
+				// The hand came down before the pencil: what it began goes.
+				a.end(pt, true)
+			}
+			a.panning, a.touchDrawing = false, false
+			a.penDown = true
 			if !a.pencilSeen {
 				// A pencil: from now it draws, and fingers pan.
 				a.pencilSeen = true
@@ -964,7 +985,7 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			if !a.penOff {
 				a.end(pt, sm.Phase == pencil.Canceled)
 			}
-			a.penOff = false
+			a.penOff, a.penDown = false, false
 		}
 	}
 	a.sampleT = 0

@@ -151,8 +151,13 @@ const minBoard = 24
 func (a *app) boardMove(pt ui.Point) {
 	d := &a.bd
 	d.last = pt
-	if !d.moved && abs32(pt.X-d.grab.X*a.view.Zoom-a.view.TX)+abs32(pt.Y-d.grab.Y*a.view.Zoom-a.view.TY) < 4 {
-		return
+	if !d.moved {
+		dx, dy := abs32(pt.X-d.grab.X*a.view.Zoom-a.view.TX), abs32(pt.Y-d.grab.Y*a.view.Zoom-a.view.TY)
+		// The pencil slips a few DIPs in a tap: on the next page's preview,
+		// it drags once it has gone as far as a page kept is wide.
+		if d.next && max(dx, dy) < minBoard || dx+dy < 4 {
+			return
+		}
 	}
 	d.moved = true
 	wx, wy := a.view.ToWorld(pt.X, pt.Y)

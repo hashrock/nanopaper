@@ -397,8 +397,17 @@ final class PencilObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
         if !out.isEmpty { sink(out) }
     }
 
+    /// Whether t is on what the system presents over the app's content, as
+    /// MyGo's menus are (action sheets), or on what dims the content round
+    /// it: theirs, and in their coordinates.
+    private func onPresented(_ t: UITouch) -> Bool {
+        guard let root = window?.rootViewController, root.presentedViewController != nil,
+              let content = root.viewIfLoaded, let v = t.view else { return false }
+        return !v.isDescendant(of: content)
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if active == nil, let t = touches.first(where: { $0.type == .pencil }) {
+        if active == nil, let t = touches.first(where: { $0.type == .pencil }), !onPresented(t) {
             active = t
             emit(touches, event, .began)
         }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -205,15 +207,123 @@ func TestNextBoardFinger(t *testing.T) {
 	}
 }
 
-// TestNextBoardPencil taps the preview with the Apple Pencil.
+// TestNextBoardPencil taps the plus with the Apple Pencil, slipping as a tap
+// does, with the hand holding it off the screen, or down before it or after,
+// lifted or taken by the system: the page is added, whether it is the first,
+// beside the last or in the middle, and nothing is drawn.
 func TestNextBoardPencil(t *testing.T) {
-	a, _ := nextApp(t, 1)
-	want, _ := a.nextBoard()
-	a.pencilSamples([]pencil.Sample{{X: 540, Y: 250, Pressure: 0.3, Phase: pencil.Began}})
-	a.pencilSamples([]pencil.Sample{{X: 541, Y: 250, Pressure: 0.3, Phase: pencil.Moved}})
-	a.pencilSamples([]pencil.Sample{{X: 541, Y: 250, Phase: pencil.Ended}})
-	if len(a.doc.Boards) != 2 || a.doc.Boards[1] != want {
-		t.Fatalf("pages %v, want one at %v", a.doc.Boards, want)
+	palm := func(a *app, tt *ui.Tester, down bool) {
+		p := ui.Point{X: 640, Y: 250} // on the first page
+		if down {
+			a.fingers([]pencil.Finger{{ID: 1, X: float64(p.X), Y: float64(p.Y)}})
+			tt.FingerDown(p)
+			tt.FingerMove(ui.Point{X: p.X + 5, Y: p.Y + 9})
+			return
+		}
+		a.fingers(nil)
+		tt.FingerUp(ui.Point{X: p.X + 5, Y: p.Y + 9})
+	}
+	for _, hand := range []string{"off", "before", "after", "taken"} {
+		for _, slip := range []ui.Point{{}, {X: 3, Y: 3}, {X: -9, Y: 6}} {
+			for name, ratio := range map[string]int{"first": 0, "beside": 2, "middle": 0} {
+				a, tt := padApp(t)
+				a.frameRatio.Set(ratio)
+				n := 0
+				if name != "first" {
+					a.doc.SetBoards([]Board{{600, 200, 100, 100}})
+					a.afterChange()
+					n = 1
+				}
+				a.startBoards()
+				if name == "middle" {
+					// The page out of the way of the plus.
+					a.panBy(150, 0)
+				}
+				tt.Frame()
+				first := slices.Clone(a.doc.Boards)
+				if hand == "before" {
+					palm(a, tt, true)
+				}
+				// Where the hand left the view, the page it took put back.
+				held := a.doc.Boards
+				a.doc.Boards = first
+				want, _ := a.nextBoard()
+				a.doc.Boards = held
+				x0, y0, x1, y1 := a.boardScreen(want)
+				p := ui.Point{X: (x0 + x1) / 2, Y: (y0 + y1) / 2}
+				penWith(a, tt, p, ui.Point{X: p.X + slip.X, Y: p.Y + slip.Y}, func() {
+					switch hand {
+					case "before":
+						palm(a, tt, false)
+					case "after":
+						palm(a, tt, true)
+					case "taken":
+						palm(a, tt, true)
+						a.fingers(nil)
+						tt.FingerCancel()
+					}
+				})
+				if hand == "after" {
+					palm(a, tt, false)
+				}
+				what := fmt.Sprintf("%s, hand %s, slipping %v", name, hand, slip)
+				if len(a.doc.Boards) != n+1 {
+					t.Errorf("%s: %d pages", what, len(a.doc.Boards))
+					continue
+				}
+				if got := a.doc.Boards[n]; abs32(got.X-want.X) > 0.01 || abs32(got.Y-want.Y) > 0.01 || got.W != want.W {
+					t.Errorf("%s: a page at %v, want %v", what, got, want)
+				}
+				if n > 0 && a.doc.Boards[0] != first[0] {
+					t.Errorf("%s: the page there goes to %v", what, a.doc.Boards[0])
+				}
+				if len(a.doc.Strokes) != 0 {
+					t.Errorf("%s: %d strokes", what, len(a.doc.Strokes))
+				}
+			}
+		}
+	}
+
+	// A real drag from it makes a page of its own.
+	a, tt := padApp(t)
+	a.frameRatio.Set(2)
+	a.startBoards()
+	tt.Frame()
+	pen(a, tt, ui.Point{X: 400, Y: 200}, ui.Point{X: 480, Y: 260})
+	if len(a.doc.Boards) != 1 || a.doc.Boards[0] != (Board{400, 200, 80, 80}) {
+		t.Errorf("a drag: pages %v", a.doc.Boards)
+	}
+}
+
+// TestPencilWithHand: a stroke goes on whatever the hand holding the pencil
+// does, starts where the pencil did, and after it the fingers work.
+func TestPencilWithHand(t *testing.T) {
+	a, tt := padApp(t)
+	hand := ui.Point{X: 600, Y: 400}
+	v := a.view
+	penWith(a, tt, ui.Point{X: 300, Y: 200}, ui.Point{X: 400, Y: 240}, func() {
+		a.fingers([]pencil.Finger{{ID: 1, X: 600, Y: 400}})
+		tt.FingerDown(hand)
+		tt.FingerMove(ui.Point{X: 630, Y: 440})
+		a.fingers(nil)
+		tt.FingerCancel()
+	})
+	if len(a.doc.Strokes) != 1 || a.view != v {
+		t.Fatalf("%d strokes, the view %v from %v", len(a.doc.Strokes), a.view, v)
+	}
+	st := a.doc.Strokes[0]
+	if p := st.Pts[0]; p.X != 300 || p.Y != 200 {
+		t.Errorf("the stroke starts at (%v, %v)", p.X, p.Y)
+	}
+	if p := st.Pts[len(st.Pts)-1]; p.X != 400 || p.Y != 240 {
+		t.Errorf("the stroke ends at (%v, %v)", p.X, p.Y)
+	}
+	tt.FingerDown(hand)
+	tt.FingerMove(ui.Point{X: 640, Y: 400})
+	tt.FingerMove(ui.Point{X: 660, Y: 400})
+	tt.FingerUp(ui.Point{X: 660, Y: 400})
+	if a.view == v {
+		t.Error("a finger pans no more")
 	}
 }
 

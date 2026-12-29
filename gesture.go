@@ -77,7 +77,7 @@ func (a *app) twoFingers(ids [2]int, p [2]ui.Point) {
 	d := float32(math.Hypot(float64(p[1].X-p[0].X), float64(p[1].Y-p[0].Y)))
 	if !a.two.on || a.two.ids != ids {
 		// Only fingers that went down on the canvas, not on the controls.
-		if !a.fingerOnCanvas || a.cur != nil {
+		if !a.fingerOnCanvas || a.cur != nil || a.penHolds() {
 			return
 		}
 		wx, wy := a.toWorld(mx, my)
