@@ -83,6 +83,8 @@ type boardDrag struct {
 	grab  Point // in world units
 	last  ui.Point
 	moved bool
+	// next: pressed on the next page's preview, which a tap adds.
+	next bool
 }
 
 // boardHandle is how far from a handle, in DIPs, a press takes it: a
@@ -129,11 +131,13 @@ func (a *app) boardHit(pt ui.Point) boardHit {
 
 func (a *app) boardBegin(pt ui.Point) {
 	h := a.boardHit(pt)
+	next := false
 	if h.kind == hitNone {
 		h.kind, h.i = hitNew, -1
+		next = a.onNextBoard(pt)
 	}
 	wx, wy := a.view.ToWorld(pt.X, pt.Y)
-	a.bd = boardDrag{on: true, hit: h, grab: Point{X: wx, Y: wy}, last: pt}
+	a.bd = boardDrag{on: true, hit: h, grab: Point{X: wx, Y: wy}, last: pt, next: next}
 	if h.i >= 0 {
 		a.bd.from = a.doc.Boards[h.i]
 		a.boardSel.Set(h.i)
@@ -220,6 +224,10 @@ func (a *app) boardEnd(pt ui.Point, canceled bool) {
 	a.bd = boardDrag{}
 	if d.hit.kind == hitNew {
 		if d.hit.i < 0 {
+			if d.next && !canceled {
+				a.addBoard()
+				return
+			}
 			// A tap off the pages: none selected.
 			a.boardSel.Set(-1)
 			a.canvas.Repaint()
@@ -250,31 +258,41 @@ func (a *app) boardEnd(pt ui.Point, canceled bool) {
 	a.afterChange()
 }
 
-// addBoard adds a page of the proportions chosen: beside the last, where
-// the settings say, when it has them, else in the middle of the canvas; it
-// is selected and shown.
-func (a *app) addBoard() {
-	r := frameRatios[a.frameRatio.Peek()]
-	c := a.canvas.Bounds()
-	var b Board
-	if n := len(a.doc.Boards); n > 0 && abs32(a.doc.Boards[n-1].W/a.doc.Boards[n-1].H-r.w/r.h) < 0.01*r.w/r.h {
-		last := a.doc.Boards[n-1]
-		gap := 0.06 * min(last.W, last.H)
-		b = last
-		switch a.pageFlow.Peek() {
-		case 0:
-			b.X -= last.W + gap
-		case 1:
-			b.X += last.W + gap
-		default:
-			b.Y += last.H + gap
-		}
-	} else {
-		aw, ah := max(c.W-140, 100), max(c.H-170, 100)
-		k := min(aw/r.w, ah/r.h) / a.view.Zoom
-		cx, cy := a.toWorld(c.W/2, c.H/2-10)
-		b = Board{cx - r.w*k/2, cy - r.h*k/2, r.w * k, r.h * k}
+// besideBoard is b moved to where the settings put the page after it.
+func (a *app) besideBoard(b Board) Board {
+	gap := 0.06 * min(b.W, b.H)
+	switch a.pageFlow.Peek() {
+	case 0:
+		b.X -= b.W + gap
+	case 1:
+		b.X += b.W + gap
+	default:
+		b.Y += b.H + gap
 	}
+	return b
+}
+
+// nextBoard is the page addBoard adds, of the proportions chosen: beside
+// the last, where the settings say, when it has them, else in the middle of
+// the canvas; beside reports which.
+func (a *app) nextBoard() (b Board, beside bool) {
+	r := frameRatios[a.frameRatio.Peek()]
+	if n := len(a.doc.Boards); n > 0 && abs32(a.doc.Boards[n-1].W/a.doc.Boards[n-1].H-r.w/r.h) < 0.01*r.w/r.h {
+		return a.besideBoard(a.doc.Boards[n-1]), true
+	}
+	c := a.canvas.Bounds()
+	aw, ah := max(c.W-140, 100), max(c.H-170, 100)
+	k := min(aw/r.w, ah/r.h) / a.view.Zoom
+	// Less turnOff, by which the view is moved while it paints turned.
+	u := a.unturn(c.W/2, c.H/2-10)
+	cx, cy := a.view.ToWorld(u.X-a.turnOff.X, u.Y-a.turnOff.Y)
+	return Board{cx - r.w*k/2, cy - r.h*k/2, r.w * k, r.h * k}, false
+}
+
+// addBoard adds the page nextBoard says; it is selected and shown.
+func (a *app) addBoard() {
+	c := a.canvas.Bounds()
+	b, _ := a.nextBoard()
 	a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
 	a.afterChange()
 	i := len(a.doc.Boards) - 1
@@ -289,19 +307,78 @@ func (a *app) addBoard() {
 // duplicateBoard copies the page i beside it, as addBoard would place the
 // next.
 func (a *app) duplicateBoard(i int) {
-	b := a.doc.Boards[i]
-	gap := 0.06 * min(b.W, b.H)
-	switch a.pageFlow.Peek() {
-	case 0:
-		b.X -= b.W + gap
-	case 1:
-		b.X += b.W + gap
-	default:
-		b.Y += b.H + gap
-	}
+	b := a.besideBoard(a.doc.Boards[i])
 	a.doc.SetBoards(slices.Insert(slices.Clone(a.doc.Boards), i+1, b))
 	a.afterChange()
 	a.boardSel.Set(i + 1)
+}
+
+// The preview of the next page: while the pages are edited and there are
+// any, where addBoard would put the next shows, with a plus; a tap on it
+// adds the page there. A drag from it does as off the pages, and the pages
+// and the handles lie over it.
+
+// nextShown reports whether the next page's preview shows: not while a page
+// is dragged out, which is the next itself.
+func (a *app) nextShown() bool {
+	return a.boardMode.Peek() && len(a.doc.Boards) > 0 && !(a.bd.on && a.bd.hit.kind == hitNew && a.bd.hit.i >= 0)
+}
+
+// onNextBoard reports whether a tap at pt, which is on no page, adds the
+// next page: anywhere on its preview beside the last page, but only on the
+// plus of one in the middle of the canvas, which takes up most of it and
+// would leave no room to tap off the pages.
+func (a *app) onNextBoard(pt ui.Point) bool {
+	if !a.nextShown() {
+		return false
+	}
+	b, beside := a.nextBoard()
+	x0, y0, x1, y1 := a.boardScreen(b)
+	if !beside {
+		cx, cy := (x0+x1)/2, (y0+y1)/2
+		return sq(pt.X-cx)+sq(pt.Y-cy) <= sq(nextPlus/2+4)
+	}
+	return pt.X >= x0 && pt.X <= x1 && pt.Y >= y0 && pt.Y <= y1
+}
+
+// nextPlus is how wide the plus on the next page's preview is, in DIPs, at
+// most.
+const nextPlus = 44
+
+// paintNext draws the next page's preview over r, the canvas; pages are the
+// pages there, which it leaves clear.
+func (a *app) paintNext(p *ui.Painter, r ui.Rect, pages []Rect) {
+	b, _ := a.nextBoard()
+	x0, y0, x1, y1 := a.boardScreen(b)
+	x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
+	in := ui.Rect{X: max(x0, r.X), Y: max(y0, r.Y)}
+	in.W, in.H = min(x1, r.X+r.W)-in.X, min(y1, r.Y+r.H)-in.Y
+	if in.W <= 0 || in.H <= 0 {
+		return
+	}
+	dimShader.DrawInstances(p, shader.Instances{Rects: offPages(in, pages)}, shader.Options{Values: nextValues})
+	dashBox(p, r, x0, y0, x1, y1, 1.5, nextLine)
+
+	// The plus in the middle of what shows of it, clear of the controls
+	// about an upright canvas; none where a page lies there.
+	if a.angle == 0 {
+		l, t := max(in.X, r.X+70), max(in.Y, r.Y+70)
+		in = ui.Rect{X: l, Y: t, W: min(in.X+in.W, r.X+r.W-70) - l, H: min(in.Y+in.H, r.Y+r.H-90) - t}
+	}
+	d := min(nextPlus, min(in.W, in.H)*0.6)
+	if d < 16 {
+		return
+	}
+	cx, cy := in.X+in.W/2, in.Y+in.H/2
+	for _, q := range pages {
+		if cx >= q.X0 && cx <= q.X1 && cy >= q.Y0 && cy <= q.Y1 {
+			return
+		}
+	}
+	p.Fill(ui.Rect{X: cx - d/2, Y: cy - d/2, W: d, H: d}, boardSelC, d/2)
+	l, w := d*0.42, max(d/18, 1.5)
+	p.Fill(ui.Rect{X: cx - l/2, Y: cy - w/2, W: l, H: w}, handleColor, w/2)
+	p.Fill(ui.Rect{X: cx - w/2, Y: cy - l/2, W: w, H: l}, handleColor, w/2)
 }
 
 // boardJob is the export of the page b at the size the settings ask.
@@ -409,6 +486,9 @@ var (
 	boardSelC = s.RGB(38, 110, 230)
 	pageLabel = s.Of(s.FontSize(11))
 	dimValues = dimShader.NewValues().Color(dimShader.Uniform("Dim"), boardDim)
+
+	nextLine   = s.RGBA(38, 110, 230, 0.6)
+	nextValues = dimShader.NewValues().Color(dimShader.Uniform("Dim"), s.RGBA(38, 110, 230, 0.07))
 )
 
 // paintBoards draws the pages, and while they are edited, the one
@@ -423,6 +503,9 @@ func (a *app) paintBoards(p *ui.Painter, r ui.Rect) {
 			pages[i] = Rect{x0 + r.X, y0 + r.Y, x1 + r.X, y1 + r.Y}
 		}
 		dimShader.DrawInstances(p, shader.Instances{Rects: offPages(r, pages)}, shader.Options{Values: dimValues})
+		if a.nextShown() {
+			a.paintNext(p, r, pages)
+		}
 	}
 	sel := a.boardSel.Peek()
 	for i, b := range a.doc.Boards {
@@ -511,6 +594,30 @@ func strokeBox(p *ui.Painter, x0, y0, x1, y1, w float32, c s.Color) {
 	p.Fill(ui.Rect{X: x1 - h, Y: y0 + h, W: w, H: y1 - y0 - w}, c, 0)
 }
 
+// dashBox draws the outline of a box as strokeBox does, dashed, where it is
+// in r: far zoomed in, most of the dashes are not.
+func dashBox(p *ui.Painter, r ui.Rect, x0, y0, x1, y1, w float32, c s.Color) {
+	const on, period = 7, 12
+	h := w / 2
+	// The dashes from a to b, those between lo and hi.
+	dashes := func(a, b, lo, hi float32, fill func(at, l float32)) {
+		k := math.Floor(float64(max(lo-a, 0)) / period)
+		for at := float64(a) + k*period; at < float64(min(b, hi)); at += period {
+			fill(float32(at), min(on, b-float32(at)))
+		}
+	}
+	for _, y := range [2]float32{y0, y1} {
+		if y > r.Y-w && y < r.Y+r.H+w {
+			dashes(x0, x1, r.X, r.X+r.W, func(at, l float32) { p.Fill(ui.Rect{X: at, Y: y - h, W: l, H: w}, c, 0) })
+		}
+	}
+	for _, x := range [2]float32{x0, x1} {
+		if x > r.X-w && x < r.X+r.W+w {
+			dashes(y0, y1, r.Y, r.Y+r.H, func(at, l float32) { p.Fill(ui.Rect{X: x - h, Y: at, W: w, H: l}, c, 0) })
+		}
+	}
+}
+
 // boardBar is the bar at the bottom while the pages are edited.
 func (a *app) boardBar() {
 	ui.Show(a.boardMode, func() {
@@ -521,6 +628,12 @@ func (a *app) boardBar() {
 		})
 	})
 	a.boardBarLeave()
+	// The next page's preview goes by these.
+	ui.Effect(func() {
+		a.frameRatio.Get()
+		a.pageFlow.Get()
+		a.canvas.Repaint()
+	})
 }
 
 func (a *app) boardBarPanel() {

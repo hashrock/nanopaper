@@ -1,0 +1,245 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"nanopaper/locales"
+	"nanopaper/modules/pencil"
+)
+
+// nextApp edits n square pages of 100, each at the left of the one before,
+// the first at (600, 200).
+func nextApp(t *testing.T, n int) (*app, *ui.Tester) {
+	t.Helper()
+	a := newApp()
+	tt := ui.NewTester(a.layout, 900, 600)
+	a.frameRatio.Set(2)
+	var b []Board
+	for i := range n {
+		b = append(b, Board{600 - float32(i)*106, 200, 100, 100})
+	}
+	if n > 0 {
+		a.doc.SetBoards(b)
+		a.afterChange()
+	}
+	a.startBoards()
+	tt.Frame()
+	return a, tt
+}
+
+// tapAt taps the middle of b, as the canvas shows it.
+func tapAt(a *app, tt *ui.Tester, b Board) {
+	x0, y0, x1, y1 := a.boardScreen(b)
+	drag(tt, a.turn((x0+x1)/2, (y0+y1)/2))
+}
+
+// TestNextBoardTap adds pages by taps on the next one's preview: each lands
+// where the preview was, as the bar's button puts it, and the preview goes
+// on to the next place; undo takes them back.
+func TestNextBoardTap(t *testing.T) {
+	for flow := range pageFlowCount {
+		a, tt := nextApp(t, 1)
+		a.pageFlow.Set(flow)
+		tt.Frame()
+		for n := 2; n <= 3; n++ {
+			want, beside := a.nextBoard()
+			if !beside {
+				t.Fatal("the next page is not beside the last")
+			}
+			tapAt(a, tt, want)
+			tt.Frame()
+			if len(a.doc.Boards) != n || a.doc.Boards[n-1] != want || a.boardSel.Peek() != n-1 {
+				t.Fatalf("flow %d: pages %v, selected %d, want one added at %v", flow, a.doc.Boards, a.boardSel.Peek(), want)
+			}
+			if next, _ := a.nextBoard(); next != a.besideBoard(want) {
+				t.Errorf("flow %d: the preview is at %v after %v", flow, next, want)
+			}
+		}
+		added := a.doc.Boards[2]
+		a.undo()
+		if len(a.doc.Boards) != 2 {
+			t.Fatalf("undo leaves %d pages", len(a.doc.Boards))
+		}
+		if next, _ := a.nextBoard(); next != added {
+			t.Errorf("flow %d: the preview is at %v after undo, want %v", flow, next, added)
+		}
+		// The bar's button adds the same.
+		a.boardSel.Set(-1)
+		tt.Frame()
+		tt.Click(locales.AddPage())
+		if a.doc.Boards[2] != added {
+			t.Errorf("flow %d: the button adds %v, the tap %v", flow, a.doc.Boards[2], added)
+		}
+	}
+}
+
+// TestNextBoardNot is where the preview is not: without pages, out of the
+// mode, where a page lies, and for a drag, which makes a page of its own.
+func TestNextBoardNot(t *testing.T) {
+	a, tt := nextApp(t, 0)
+	b, _ := a.nextBoard()
+	tapAt(a, tt, b)
+	if len(a.doc.Boards) != 0 {
+		t.Fatal("a tap adds the first page")
+	}
+
+	a, tt = nextApp(t, 1)
+	b, _ = a.nextBoard()
+	a.stopBoards()
+	if a.onNextBoard(ui.Point{X: b.X + 50, Y: b.Y + 50}) {
+		t.Error("the preview is there after the pages are done")
+	}
+
+	// The pages' order turned about: the next is over the first of them.
+	a, tt = nextApp(t, 2)
+	a.movePage(0, 1)
+	tapAt(a, tt, a.doc.Boards[0])
+	if len(a.doc.Boards) != 2 || a.boardSel.Peek() != 0 {
+		t.Errorf("a tap on a page under the preview: %d pages, selected %d", len(a.doc.Boards), a.boardSel.Peek())
+	}
+
+	// Dragged out from the preview.
+	a, tt = nextApp(t, 1)
+	drag(tt, ui.Point{X: 500, Y: 210}, ui.Point{X: 520, Y: 230}, ui.Point{X: 560, Y: 270})
+	if len(a.doc.Boards) != 2 || a.doc.Boards[1] != (Board{500, 210, 60, 60}) {
+		t.Errorf("a drag from the preview: pages %v", a.doc.Boards)
+	}
+}
+
+// TestNextBoardMiddle: a page of other proportions than the last goes in
+// the middle of the canvas, on a turned view too, and so does its preview,
+// also as it paints. There a tap off its plus selects none, as ever.
+func TestNextBoardMiddle(t *testing.T) {
+	for _, angle := range []float32{0, 0.4} {
+		a, tt := nextApp(t, 1)
+		a.placeWorld(600, 200, 100, 100, 0.8, angle)
+		a.frameRatio.Set(0)
+		tt.Frame()
+		want, beside := a.nextBoard()
+		if beside {
+			t.Fatal("beside a page of other proportions")
+		}
+		c := a.canvas.Bounds()
+		if x, y := a.toWorld(c.W/2, c.H/2-10); !near(x/100, (want.X+want.W/2)/100) || !near(y/100, (want.Y+want.H/2)/100) {
+			t.Errorf("angle %v: in the middle is (%v, %v), the next page %v", angle, x, y, want)
+		}
+		a.boardSel.Set(0)
+		m := ui.Point{X: c.W / 2, Y: c.H/2 - 10}
+		drag(tt, ui.Point{X: m.X + 40, Y: m.Y})
+		if len(a.doc.Boards) != 1 || a.boardSel.Peek() != -1 {
+			t.Fatalf("angle %v: a tap off the plus: %d pages, selected %d", angle, len(a.doc.Boards), a.boardSel.Peek())
+		}
+		drag(tt, m)
+		if len(a.doc.Boards) != 2 || a.doc.Boards[1] != want {
+			t.Errorf("angle %v: a tap on the plus: pages %v, want %v", angle, a.doc.Boards, want)
+		}
+	}
+}
+
+// TestNextBoardFinger: a finger's tap on the preview adds the page; a pan
+// from it does not, even back to where it began, nor does a tap of two
+// fingers, which undoes.
+func TestNextBoardFinger(t *testing.T) {
+	a, tt := nextApp(t, 1)
+	ev := func(k ui.PointerEventKind, x, y float32) {
+		a.pointer(ui.PointerEvent{Kind: k, X: x, Y: y, Pointer: ui.PointerTouch})
+	}
+	one := []pencil.Finger{{ID: 1, X: 540, Y: 250}}
+	a.fingers(one)
+	ev(ui.PointerPress, 540, 250)
+	ev(ui.PointerMove, 500, 250)
+	ev(ui.PointerMove, 540, 250)
+	a.fingers(nil)
+	ev(ui.PointerRelease, 540, 250)
+	if len(a.doc.Boards) != 1 {
+		t.Fatal("a pan and back adds a page")
+	}
+
+	for _, first := range []bool{true, false} { // which is told first of the fingers up
+		a.fingers(one)
+		ev(ui.PointerPress, 540, 250)
+		a.fingers(append(one, pencil.Finger{ID: 2, X: 480, Y: 250}))
+		a.fingers(one)
+		if first {
+			a.fingers(nil)
+		}
+		ev(ui.PointerRelease, 540, 250)
+		if !first {
+			a.fingers(nil)
+		}
+		if len(a.doc.Boards) != 1 {
+			t.Fatal("two fingers tapping add a page")
+		}
+	}
+
+	want, _ := a.nextBoard()
+	a.fingers(one)
+	ev(ui.PointerPress, 540, 250)
+	ev(ui.PointerMove, 541, 251)
+	a.fingers(nil)
+	ev(ui.PointerRelease, 541, 251)
+	tt.Frame()
+	if len(a.doc.Boards) != 2 || a.doc.Boards[1] != want {
+		t.Fatalf("a finger's tap: pages %v, want one at %v", a.doc.Boards, want)
+	}
+}
+
+// TestNextBoardPencil taps the preview with the Apple Pencil.
+func TestNextBoardPencil(t *testing.T) {
+	a, _ := nextApp(t, 1)
+	want, _ := a.nextBoard()
+	a.pencilSamples([]pencil.Sample{{X: 540, Y: 250, Pressure: 0.3, Phase: pencil.Began}})
+	a.pencilSamples([]pencil.Sample{{X: 541, Y: 250, Pressure: 0.3, Phase: pencil.Moved}})
+	a.pencilSamples([]pencil.Sample{{X: 541, Y: 250, Phase: pencil.Ended}})
+	if len(a.doc.Boards) != 2 || a.doc.Boards[1] != want {
+		t.Fatalf("pages %v, want one at %v", a.doc.Boards, want)
+	}
+}
+
+// TestNextBoardPainted: the preview shows where the next page goes, upright
+// and turned, scaled or not, off the pages, and goes with the mode.
+func TestNextBoardPainted(t *testing.T) {
+	for _, v := range []struct{ zoom, angle float32 }{{1, 0}, {1.7, 0}, {1, 0.3}, {0.6, -1.2}} {
+		for _, ratio := range []int{2, 0} {
+			a, tt := nextApp(t, 2)
+			tt.Frame()
+			a.boardSel.Set(-1)
+			a.frameRatio.Set(ratio)
+			a.placeWorld(550, 250, 450, 300, v.zoom, v.angle)
+			a.canvas.Repaint()
+			tt.Frame()
+			b, _ := a.nextBoard()
+			c := a.canvas.Bounds()
+			// blue is how much bluer than red the picture is at a world point.
+			blue := func(wx, wy float32) int {
+				q := a.turn(wx*a.view.Zoom+a.view.TX, wy*a.view.Zoom+a.view.TY)
+				px := tt.Image().RGBAAt(int(c.X+q.X), int(c.Y+q.Y))
+				return int(px.B) - int(px.R)
+			}
+			in, out := blue(b.X+b.W*0.06, b.Y+b.H*0.12), blue(b.X+b.W*0.06, b.Y-14/a.view.Zoom)
+			if in < out+8 {
+				t.Errorf("%v, ratio %d: in the preview %d bluer than red, out of it %d", v, ratio, in, out)
+			}
+			if d := blue(650, 250) - blue(600+3/a.view.Zoom, 250); ratio == 2 && (d > 2 || d < -2) {
+				t.Errorf("%v: the preview shows on a page", v)
+			}
+			a.stopBoards()
+			tt.Frame()
+			if now := blue(b.X+b.W*0.06, b.Y+b.H*0.12); now > 0 {
+				t.Errorf("%v, ratio %d: the preview shows after the pages are done (%d)", v, ratio, now)
+			}
+		}
+	}
+}
+
+// TestDashBox: the preview of a huge page zoomed all the way into takes no
+// dashes but those the canvas shows, and the frame ends.
+func TestDashBox(t *testing.T) {
+	a, tt := nextApp(t, 1)
+	a.doc.Boards[0] = Board{4e6, 4e6, 4e6, 4e6}
+	a.placeWorld(5e6, 5e6, 450, 300, 64, 0)
+	a.canvas.Repaint()
+	tt.Frame()
+}

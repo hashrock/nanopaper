@@ -109,6 +109,7 @@ type app struct {
 	panning   bool
 	panLast   ui.Point
 	panStart  ui.Point // where a finger panning went down
+	panFar    bool     // it went off from there: no tap
 	spaceHeld bool
 	pinchAt   ui.Point
 	pinchT    time.Time
@@ -135,9 +136,12 @@ type app struct {
 	// canvas.
 	// pencilSmooth: the pencil draws without the paper's grain (1) or
 	// with it (0).
-	pencilSmooth   *ui.Signal[int]
-	two            twoFingers
-	fingersDown    int
+	pencilSmooth *ui.Signal[int]
+	two          twoFingers
+	fingersDown  int
+	// manyFingers: more than one finger has been down since the first of
+	// those down, or last down, landed.
+	manyFingers    bool
 	fingerOnCanvas bool
 	// touchView is the view as a finger last touched, which a tap of
 	// fingers puts back.
@@ -445,7 +449,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			a.touchDrawing = true
 			a.begin(pt, 0.5)
 		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
-			a.panStart = pt
+			a.panStart, a.panFar = pt, false
 			// Fingers pan (the Apple Pencil draws); so do the middle button
 			// and Space held.
 			a.panning, a.panLast = true, pt
@@ -476,6 +480,9 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			if ev.Pointer == ui.PointerTouch {
 				a.hideEraser()
 			}
+			if abs32(pt.X-a.panStart.X)+abs32(pt.Y-a.panStart.Y) >= 6 {
+				a.panFar = true
+			}
 			a.panBy(pt.X-a.panLast.X, pt.Y-a.panLast.Y)
 			a.panLast = pt
 			return
@@ -500,6 +507,11 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		if a.panning {
 			a.panning = false
 			if a.boardMode.Peek() && !a.letGoAway(ev) && abs32(pt.X-a.panStart.X)+abs32(pt.Y-a.panStart.Y) < 6 {
+				if ev.Pointer == ui.PointerTouch && !a.panFar && !a.manyFingers && a.onNextBoard(pt) {
+					// On the next page's preview: it is added.
+					a.addBoard()
+					return
+				}
 				// A finger tapping off the pages: none selected.
 				a.boardSel.Set(-1)
 				a.canvas.Repaint()

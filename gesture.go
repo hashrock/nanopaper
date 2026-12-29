@@ -35,8 +35,12 @@ func (a *app) fingers(fs []pencil.Finger) {
 		// finger, also those that land on the controls.
 		v := a.view
 		a.touchView, a.touchAngle = &v, a.angle
+		a.manyFingers = false
 	}
 	a.fingersDown = len(fs)
+	if len(fs) >= 2 {
+		a.manyFingers = true
+	}
 	if len(fs) >= 2 && a.touchDrawing {
 		// A second finger: what the first began drawing goes, for the
 		// fingers move the view (or tap to undo). The system tells this
