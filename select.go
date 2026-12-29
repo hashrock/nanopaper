@@ -25,6 +25,10 @@ type selection struct {
 	anchor    Point    // scale: the corner that stays, in world units
 	corner    Point    // scale: the corner taken, in world units
 	scaling   bool
+	// shapes are the filled ones of the strokes moving, each a picture made
+	// once as they are taken: made each frame, at the pixels it then has, one
+	// as large as the canvas takes longer than a frame.
+	shapes map[*Stroke]*ui.Bitmap
 }
 
 // handleSize is the side of a corner handle, in DIPs.
@@ -199,7 +203,7 @@ func inPolygon(poly []Point, x, y float32) bool {
 // draw them moving each frame.
 func (a *app) startTransform(pt ui.Point) {
 	a.sel.xf, a.sel.k, a.sel.tx, a.sel.ty, a.sel.grab = true, 1, 0, 0, pt
-	a.sel.scaling = false
+	a.sel.scaling, a.sel.shapes = false, map[*Stroke]*ui.Bitmap{}
 	for _, i := range a.sel.idx {
 		st := a.doc.Strokes[i]
 		st.hidden = true
@@ -213,7 +217,7 @@ func (a *app) cancelTransform() {
 		st.hidden = false
 		a.doc.touch(st)
 	}
-	a.sel.xf = false
+	a.sel.xf, a.sel.shapes = false, nil
 }
 
 // commitTransform replaces the strokes selected with them moved, as one
@@ -279,16 +283,19 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 		}
 		a.live.reset()
 		for _, i := range a.sel.idx {
-			a.live.add(p, a.doc.Strokes[i], t)
+			if st := a.doc.Strokes[i]; st.Brush == BrushFill {
+				a.live.flush(p, t)
+				a.paintShape(p, st, t, v.Zoom*p.Scale())
+			} else {
+				a.live.addStroke(st, t)
+			}
 		}
 		a.live.flush(p, t)
 	}
 	if a.sel.any() {
 		x0, y0, x1, y1 := a.selBox()
 		x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
-		var box ui.Path
-		box.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close().Dash(0, 4, 3)
-		p.StrokePath(&box, 1, selColor)
+		drawLine(p, r, []ui.Point{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}, true, 1, dashes{4, 3}, selColor)
 		for _, c := range [4][2]float32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
 			h := ui.Rect{X: c[0] - handleSize/2, Y: c[1] - handleSize/2, W: handleSize, H: handleSize}
 			p.Fill(h, selColor, 2)
@@ -296,12 +303,29 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 		}
 	}
 	if len(a.sel.lasso) > 1 {
-		var l ui.Path
-		l.MoveTo(r.X+a.sel.lasso[0].X, r.Y+a.sel.lasso[0].Y)
-		for _, pt := range a.sel.lasso[1:] {
-			l.LineTo(r.X+pt.X, r.Y+pt.Y)
+		l := make([]ui.Point, len(a.sel.lasso))
+		for i, pt := range a.sel.lasso {
+			l[i] = ui.Point{X: r.X + pt.X, Y: r.Y + pt.Y}
 		}
-		l.Dash(0, 5, 4)
-		p.StrokePath(&l, 1, lassoColor)
+		drawLine(p, r, l, false, 1, dashes{5, 4}, lassoColor)
 	}
 }
+
+// paintShape draws the filled shape st of those moving, at t, from its
+// picture, made at px pixels per world unit the first time.
+func (a *app) paintShape(p *ui.Painter, st *Stroke, t target, px float32) {
+	b := st.bounds
+	bm := a.sel.shapes[st]
+	if bm == nil {
+		if bm = fillPicture(st.Pts, b, min(px, shapeMax/max(b.X1-b.X0, b.Y1-b.Y0)), st.Color, st.Flow); bm == nil {
+			return
+		}
+		a.sel.shapes[st] = bm
+	}
+	dst := ui.Rect{X: b.X0*t.zoom + t.ox, Y: b.Y0*t.zoom + t.oy, W: (b.X1 - b.X0) * t.zoom, H: (b.Y1 - b.Y0) * t.zoom}
+	c := t.clip
+	drawPicture(p, bm, dst, ui.Rect{X: c.X0, Y: c.Y0, W: c.X1 - c.X0, H: c.Y1 - c.Y0}, a.angle != 0)
+}
+
+// shapeMax is the most pixels a side of the picture of a shape moving.
+const shapeMax = 2048

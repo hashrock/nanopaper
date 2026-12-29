@@ -228,3 +228,24 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	return vec4(Dim.rgb*Dim.a, Dim.a)
 }
 `
+
+// lineShader draws straight pieces of a line, one an instance, with round
+// ends: Ink, 2·Radius DIPs wide. Data: the ends ax ay bx by, in DIPs from
+// the quad's corner (line.go).
+var lineShader = shader.MustCompile(lineSrc)
+
+const lineSrc = `package main
+
+var Ink vec4
+var Radius float
+var UnitPx float
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	a := vec2(instanceData(0), instanceData(1))
+	ab := vec2(instanceData(2), instanceData(3)) - a
+	d := pos - a
+	t := clamp(dot(d, ab)/max(dot(ab, ab), 0.0001), 0.0, 1.0)
+	k := clamp((Radius-length(d-ab*t))*UnitPx+0.5, 0.0, 1.0) * Ink.a
+	return vec4(Ink.rgb*k, k)
+}
+`

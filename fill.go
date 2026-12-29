@@ -108,19 +108,36 @@ func (s *Stroke) hitFill(x, y, rad float32) bool {
 	return false
 }
 
-// fillPath is the outline of the polygon pts, drawn at t.
-func fillPath(pts []Point, t target) *ui.Path {
-	var p ui.Path
+// fillPicture is the box b, in world units, of the polygon pts filled in
+// ink, at k pixels a unit, made on the CPU; nil if it is empty.
+func fillPicture(pts []Point, b Rect, k float32, ink [3]float32, flow float32) *ui.Bitmap {
+	bw, bh := b.X1-b.X0, b.Y1-b.Y0
+	if !(bw > 0 && bh > 0) || len(pts) < 3 {
+		return nil
+	}
+	w, h := max(int(math.Ceil(float64(bw*k))), 1), max(int(math.Ceil(float64(bh*k))), 1)
+	// Stretched to whole pixels, by less than one.
+	kx, ky := float32(w)/bw, float32(h)/bh
+	return fillBitmap(pts, w, h, ink, flow, func(p Point) (float32, float32) { return (p.X - b.X0) * kx, (p.Y - b.Y0) * ky })
+}
+
+// fillBitmap is w by h pixels of the polygon pts, each at the pixel at says,
+// filled in ink, flow of it.
+func fillBitmap(pts []Point, w, h int, ink [3]float32, flow float32, at func(Point) (x, y float32)) *ui.Bitmap {
+	r := vector.NewRasterizer(w, h)
 	for i, pt := range pts {
-		x, y := pt.X*t.zoom+t.ox, pt.Y*t.zoom+t.oy
-		if i == 0 {
-			p.MoveTo(x, y)
+		if x, y := at(pt); i == 0 {
+			r.MoveTo(x, y)
 		} else {
-			p.LineTo(x, y)
+			r.LineTo(x, y)
 		}
 	}
-	p.Close()
-	return &p
+	r.ClosePath()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	c := rgbOf(ink, 1)
+	a := min(max(flow, 0), 1)
+	r.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{c.R, c.G, c.B, uint8(a*255 + 0.5)}), image.Point{})
+	return ui.NewBitmap(img)
 }
 
 // drawFill draws the fill s at t: the part the clip shows, made on the CPU
@@ -152,21 +169,10 @@ func drawFill(p *ui.Painter, s *Stroke, t target) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	r := vector.NewRasterizer(w, h)
-	for i, pt := range s.Pts {
-		x, y := (pt.X*t.zoom+t.ox-x0)*k, (pt.Y*t.zoom+t.oy-y0)*k
-		if i == 0 {
-			r.MoveTo(x, y)
-		} else {
-			r.LineTo(x, y)
-		}
-	}
-	r.ClosePath()
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	c := rgbOf(s.Color, 1)
-	a := min(max(s.Flow, 0), 1)
-	r.Draw(img, img.Bounds(), image.NewUniform(color.NRGBA{c.R, c.G, c.B, uint8(a*255 + 0.5)}), image.Point{})
-	p.ImageRegion(ui.NewBitmap(img), ui.Rect{W: float32(w), H: float32(h)},
+	bm := fillBitmap(s.Pts, w, h, s.Color, s.Flow, func(p Point) (float32, float32) {
+		return (p.X*t.zoom + t.ox - x0) * k, (p.Y*t.zoom + t.oy - y0) * k
+	})
+	p.ImageRegion(bm, ui.Rect{W: float32(w), H: float32(h)},
 		ui.Rect{X: x0, Y: y0, W: float32(w) / k, H: float32(h) / k})
 }
 
@@ -190,10 +196,24 @@ func (a *app) paintFilling(p *ui.Painter, t target) {
 		return
 	}
 	// Lighter than it fills, and outlined, dashed on white, so it reads as
-	// not done yet over any drawing.
-	path := fillPath(a.filling, t)
-	p.FillPath(path, rgbOf(colorOf(a.color.Peek(), BrushFill), 0.28))
-	p.StrokePath(path, 2, s.RGBA(255, 255, 255, 0.9))
-	path.Dash(0, 4, 3)
-	p.StrokePath(path, 1, lassoColor)
+	// not done yet over any drawing. Its picture is made anew each frame, so
+	// of few pixels: the outline covers its edge.
+	b := emptyRect()
+	pts := make([]ui.Point, len(a.filling))
+	for i, pt := range a.filling {
+		b.addCircle(pt.X, pt.Y, 0)
+		pts[i] = ui.Point{X: pt.X*t.zoom + t.ox, Y: pt.Y*t.zoom + t.oy}
+	}
+	c := t.clip
+	r := ui.Rect{X: c.X0, Y: c.Y0, W: c.X1 - c.X0, H: c.Y1 - c.Y0}
+	w, h := b.X1-b.X0, b.Y1-b.Y0
+	k := min(t.zoom*t.unitPx, draftMax/max(w, h))
+	if bm := fillPicture(a.filling, b, k, colorOf(a.color.Peek(), BrushFill), 0.28); bm != nil {
+		drawPicture(p, bm, ui.Rect{X: b.X0*t.zoom + t.ox, Y: b.Y0*t.zoom + t.oy, W: w * t.zoom, H: h * t.zoom}, r, a.angle != 0)
+	}
+	drawLine(p, r, pts, true, 2, dashes{}, s.RGBA(255, 255, 255, 0.9))
+	drawLine(p, r, pts, true, 1, dashes{4, 3}, lassoColor)
 }
+
+// draftMax is the most pixels a side of the picture of a shape being drawn.
+const draftMax = 512

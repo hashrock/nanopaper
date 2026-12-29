@@ -526,16 +526,21 @@ func clipRect(a, b ui.Rect) ui.Rect {
 // drawTile draws the canvas cv stretched over dst, only the part of it
 // inside r: the GPU samples no pixel out of view.
 func (c *cache) drawTile(p *ui.Painter, cv *ui.Canvas, dst, r ui.Rect) {
+	drawPicture(p, cv.Bitmap(), dst, r, c.turned)
+}
+
+// drawPicture draws bm stretched over dst, only the part of it inside r;
+// turned says the view is, for which it goes through tileShader.
+func drawPicture(p *ui.Painter, bm *ui.Bitmap, dst, r ui.Rect, turned bool) {
 	x0, y0 := max(dst.X, r.X), max(dst.Y, r.Y)
 	x1, y1 := min(dst.X+dst.W, r.X+r.W), min(dst.Y+dst.H, r.Y+r.H)
 	if x1 <= x0 || y1 <= y0 || dst.W <= 0 || dst.H <= 0 {
 		return
 	}
-	bm := cv.Bitmap()
 	bw, bh := bm.Size()
 	sx, sy := float32(bw)/dst.W, float32(bh)/dst.H
 	part := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-	if c.turned {
+	if turned {
 		vals := tileShader.NewValues()
 		vals.Vec2(tileFrom, (x0-dst.X)*sx, (y0-dst.Y)*sy).Vec2(tileStep, sx, sy)
 		tileShader.Draw(p, part, shader.Options{Values: vals, Images: [4]*ui.Bitmap{bm}})
