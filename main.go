@@ -76,6 +76,8 @@ type app struct {
 	// exportSizes) and where the next page goes (of pageFlows).
 	exportSize *ui.Signal[int]
 	pageFlow   *ui.Signal[int]
+	// pagePreview shows the next page's preview while the pages are edited.
+	pagePreview *ui.Signal[bool]
 
 	// Editing the pages (artboards, boards.go): boardSel is the page
 	// selected (-1 for none), bd a page dragged; a page added has the
@@ -224,6 +226,7 @@ func newApp() *app {
 		settingsOpen: ui.NewSignal(false),
 		exportSize:   ui.NewSignal(1),
 		pageFlow:     ui.NewSignal(0),
+		pagePreview:  ui.NewSignal(true),
 		boardMode:    ui.NewSignal(false),
 		boardSel:     ui.NewSignal(-1),
 		frameRatio:   ui.NewSignal(0),

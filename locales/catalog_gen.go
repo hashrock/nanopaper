@@ -718,6 +718,18 @@ func (msgs Messages) NextPageLabel() string {
 	return Catalog.Format(msgs.locale, "nextPageLabel", nil)
 }
 
+// PagePreview says "Preview the next page"
+// in the language the app shows.
+func PagePreview() string {
+	return Catalog.Say("pagePreview", nil)
+}
+
+// PagePreview says "Preview the next page"
+// in the language of msgs.
+func (msgs Messages) PagePreview() string {
+	return Catalog.Format(msgs.locale, "pagePreview", nil)
+}
+
 // DrawWith says "Draw with"
 // in the language the app shows.
 func DrawWith() string {

@@ -318,10 +318,11 @@ func (a *app) duplicateBoard(i int) {
 // the page there. A drag from it does as off the pages, and the pages
 // and the handles lie over it.
 
-// nextShown reports whether the next page's preview shows: not while a page
+// nextShown reports whether the next page's preview shows: not when the
+// settings hide it, nor while a page
 // is dragged out, which is the next itself.
 func (a *app) nextShown() bool {
-	return a.boardMode.Peek() && !(a.bd.on && a.bd.hit.kind == hitNew && a.bd.hit.i >= 0)
+	return a.boardMode.Peek() && a.pagePreview.Peek() && !(a.bd.on && a.bd.hit.kind == hitNew && a.bd.hit.i >= 0)
 }
 
 // onNextBoard reports whether a tap at pt, which is on no page, adds the
@@ -632,6 +633,7 @@ func (a *app) boardBar() {
 	ui.Effect(func() {
 		a.frameRatio.Get()
 		a.pageFlow.Get()
+		a.pagePreview.Get()
 		a.canvas.Repaint()
 	})
 }

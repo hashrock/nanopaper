@@ -24,6 +24,9 @@ type settings struct {
 	ExportSize int `json:"exportSize,omitempty"`
 	// PageFlow is where a page added puts the next: of pageFlows.
 	PageFlow int `json:"pageFlow"`
+	// NoPagePreview hides the next page's preview, which shows with no
+	// setting.
+	NoPagePreview bool `json:"noPagePreview,omitempty"`
 	// PencilSmooth draws the pencil without the paper's grain.
 	PencilSmooth bool `json:"pencilSmooth,omitempty"`
 	// PencilOnly has fingers pan on a touchscreen, the pencil alone drawing;
@@ -65,6 +68,8 @@ func (a *app) settingsNow() settings {
 		ExportSize: exportSizes[a.exportSize.Peek()],
 		PageFlow:   a.pageFlow.Peek(),
 
+		NoPagePreview: !a.pagePreview.Peek(),
+
 		PencilSmooth: a.pencilSmooth.Peek() == 1,
 		Current:      a.current,
 		PencilOnly:   a.pencilOnly.Peek() == 1,
@@ -86,6 +91,7 @@ func (a *app) applySettings(st settings) {
 	if st.PageFlow >= 0 && st.PageFlow < pageFlowCount {
 		a.pageFlow.Set(st.PageFlow)
 	}
+	a.pagePreview.Set(!st.NoPagePreview)
 	smooth := 0
 	if st.PencilSmooth {
 		smooth = 1
@@ -121,6 +127,10 @@ func (a *app) settingsDialog() {
 			ui.Text(locales.NextPage()).Style(s.TextColor(ink))
 			ui.Segmented(a.pageFlow, pageFlows()...).Label(locales.NextPageLabel())
 		})
+		ui.Box().Style(settingRow).Children(func() {
+			ui.Text(locales.PagePreview()).Style(s.TextColor(ink))
+			ui.Switch(a.pagePreview, "").Label(locales.PagePreview())
+		})
 		if a.touchscreen {
 			ui.Box().Style(settingRow).Children(func() {
 				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
@@ -137,6 +147,7 @@ func (a *app) settingsDialog() {
 		a.toolSide.Get()
 		a.exportSize.Get()
 		a.pageFlow.Get()
+		a.pagePreview.Get()
 		a.pencilSmooth.Get()
 		a.pencilOnly.Get()
 		if a.dataDir != "" {
