@@ -388,7 +388,7 @@ func (a *app) paint(p *ui.Painter, r ui.Rect) {
 	a.view.TX = float32(math.Round(float64(a.view.TX*sc))) / sc
 	a.view.TY = float32(math.Round(float64(a.view.TY*sc))) / sc
 	if !a.two.on {
-		a.cache.gesture.cv = nil // tens of megabytes, for the gesture only
+		a.restGesture(p)
 	}
 	if !a.showSheet(p, r) && !a.showGesture(p, r) {
 		a.paintTurned(p, r, func(r ui.Rect) { a.paintSheet(p, r) })

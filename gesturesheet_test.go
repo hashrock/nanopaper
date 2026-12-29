@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -96,12 +97,82 @@ func TestGestureSheet(t *testing.T) {
 			t.Errorf("frame %d after a stroke went: %.2f levels off, a block %.1f", i, mean, worst)
 		}
 	}
-	// Lifted: the same pixels as without the picture, which is let go.
+	// Lifted: the same pixels as without the picture.
 	a.two.on, b.two.on = false, false
 	if _, worst := compare(frame(a, ta), frame(b, tb)); worst > 1 {
 		t.Errorf("after the fingers lift, a block is %.1f levels off", worst)
 	}
-	if a.cache.gesture.cv != nil {
-		t.Error("the picture is kept after the gesture")
+}
+
+// TestGestureKept: the picture of a gesture serves the next, made again only
+// if it would not do, in the same canvas; and goes some time after the last.
+func TestGestureKept(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 600, 450)
+	st := &Stroke{Brush: BrushInk, Size: 7, Flow: 1}
+	for k := range 60 {
+		st.Pts = append(st.Pts, Point{X: float32(k) * 10, Y: 200, Pressure: 0.7})
+	}
+	a.doc.Add(st)
+	frame := func() {
+		a.canvas.Repaint()
+		tt.Frame()
+	}
+	frame()
+	gesture := func(zoom, angle float32) {
+		a.two.on = true
+		for range 3 {
+			a.placeWorld(300, 225, 300, 225, zoom, angle)
+			frame()
+		}
+		a.two.on = false
+		frame()
+		tt.Advance(time.Second)
+	}
+	g := &a.cache.gesture
+	draws := func(what string, want int) {
+		t.Helper()
+		if g.draws != want {
+			t.Errorf("%s: the picture was made %d times, not %d", what, g.draws, want)
+		}
+	}
+	gesture(1, 0.4)
+	draws("the first gesture", 1)
+	cv := g.cv
+	gesture(1, 0.9)
+	draws("again", 1)
+	gesture(1.5, 0.9) // the tiles draw at 1.5 after
+	gesture(1.5, 0.2)
+	draws("zoomed in", 2)
+	a.doc.setDeleted(st, true)
+	gesture(1.5, 0.3)
+	draws("after a change", 3)
+	if g.cv != cv {
+		t.Error("another canvas was made")
+	}
+	tt.Advance(gestureKeep + time.Second)
+	if g.cv != nil {
+		t.Error("the picture is kept long after")
+	}
+	gesture(1.5, 0.3)
+	draws("after it went", 4)
+}
+
+// TestGestureLarge: where the picture cannot be as fine as the canvas, wider
+// than gestureMax across, it is still made once a gesture.
+func TestGestureLarge(t *testing.T) {
+	a := newApp()
+	tt := ui.NewTester(a.layout, 5120, 2880)
+	a.doc.Add(&Stroke{Brush: BrushInk, Size: 7, Flow: 1, Pts: []Point{{X: 100, Y: 100, Pressure: 1}, {X: 900, Y: 700, Pressure: 1}}})
+	a.canvas.Repaint()
+	tt.Frame()
+	a.two.on = true
+	for i := range 5 {
+		a.placeWorld(2560, 1440, 2560, 1440, 1, 0.1*float32(i))
+		a.canvas.Repaint()
+		tt.Frame()
+	}
+	if n := a.cache.gesture.draws; n != 1 {
+		t.Errorf("the picture was made %d times", n)
 	}
 }

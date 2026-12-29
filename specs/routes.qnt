@@ -31,8 +31,8 @@
 //          (line.go); a shape being filled is a picture of few pixels
 //          (draftMax), and one moved is made once, as it is taken (which
 //          noneMade lets pass)
-//   SHEET  the paper and the lines turn as one picture while the view
-//          moves (a prototype, not in this repository: its design only)
+//   SHEET  while two fingers move the view, the paper and the lines are one
+//          picture, made as they start (gesturesheet.go)
 //
 // noGeneral, noneMade: no big thing takes those ways. oneLayer: one big
 // layer in each frame of a gesture after its first.
@@ -43,18 +43,19 @@
 //   Q="quint verify specs/routes.qnt --backend=tlc"
 //   $Q --main=routesNow --invariant=noGeneral      (holds)
 //   $Q --main=routesNow --invariant=noneMade       (holds)
-//   $Q --main=routesNow --invariant=oneLayer       (does not: the paper and
-//     the lines; on an iPad the lines take most of the frame)
+//   $Q --main=routesNow --invariant=oneLayerFingers (holds: two fingers, the
+//     pages not being edited)
+//   $Q --main=routesNow --invariant=oneLayer       (does not: a finger that
+//     pans moves the paper and the lines; what dims off the pages is a second
+//     layer)
 //   $Q --main=routesMain --invariant=noGeneral     (does not: the pages'
 //     outlines, and while they are edited, what dims off them)
 //   $Q --main=routesMain --invariant=noneMade      (does not: the same)
 //   $Q --main=routesPages --invariant=noGeneral    (does not: a selection)
 //   $Q --main=routesPages --invariant=noneMade     (does not: a selection,
 //     the lasso, a shape being filled)
-//   $Q --main=routesSheet --invariant=oneLayer     (does not: what dims off
-//     the pages is a second layer)
-//   $Q --main=routesSheet --invariant=oneLayerDone (holds: the pages not
-//     being edited)
+//   $Q --main=routesPicks --invariant=oneLayerFingers (does not: the paper
+//     and the lines; on an iPad the lines take most of the frame)
 //
 // routes_test.go replays traces of routesNow on the app, and compares what
 // each frame draws. testdata/routes.json has them, made by:
@@ -113,7 +114,7 @@ module routes {
     // sheet.go: a frame like the one before shows a picture of the paper
     // and the lines, of the canvas's pixels, so not turned; with SHEET, one
     // of a gesture does too, through a shader of ours.
-    val pictured = not(viewMoved) or (SHEET and count >= 2)
+    val pictured = not(viewMoved) or (SHEET and h == Fingers and count >= 2)
     Set(
       when(pictured, Set(draw("picture", false, false))),
       when(not(pictured), Set(draw("paper", false, false), draw("lines", false, false))),
@@ -243,7 +244,7 @@ module routes {
   val noGeneral = big.forall(d => not(d.general))
   val noneMade = big.forall(d => not(d.made))
   val oneLayer = moved >= 2 implies big.size() <= 1
-  val oneLayerDone = (moved >= 2 and not(editing)) implies big.size() <= 1
+  val oneLayerFingers = (moved >= 2 and hand == Fingers and not(editing)) implies big.size() <= 1
 
   // That the model reaches what it is to look at.
   val sawEditTurned = not(editing and turned and moved >= 2 and pages > 0)
@@ -251,5 +252,5 @@ module routes {
 
 module routesMain { import routes(PAGES = false, PICKS = false, SHEET = false).* }
 module routesPages { import routes(PAGES = true, PICKS = false, SHEET = false).* }
-module routesNow { import routes(PAGES = true, PICKS = true, SHEET = false).* }
-module routesSheet { import routes(PAGES = true, PICKS = true, SHEET = true).* }
+module routesPicks { import routes(PAGES = true, PICKS = true, SHEET = false).* }
+module routesNow { import routes(PAGES = true, PICKS = true, SHEET = true).* }

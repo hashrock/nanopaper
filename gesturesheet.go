@@ -2,6 +2,8 @@ package main
 
 import (
 	"math"
+	"runtime"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -20,8 +22,10 @@ type gestureSheet struct {
 	key   gestureKey
 	world Rect    // what it shows, in world units
 	zoom  float32 // its pixels per world unit
-	draws int     // for tests
-	off   bool    // for tests: paint without the picture
+	// left is when the fingers left, while they are off and the picture kept.
+	left  time.Time
+	draws int  // for tests
+	off   bool // for tests: paint without the picture
 }
 
 // gestureKey is what the picture depends on, but for the view.
@@ -31,6 +35,43 @@ type gestureKey struct {
 	w, h        int
 	scale       float32
 	accelerated bool
+}
+
+// gestureKeep is how long the picture is kept after the fingers leave: they
+// often come back at once, and it shows then without being made, if the
+// drawing and the zoom are as they were.
+const gestureKeep = 10 * time.Second
+
+// restGesture sees to the picture on a frame without two fingers. It is tens
+// of megabytes, and MyGo frees a canvas's texture only once Go collects the
+// canvas, which may take minutes: so one is used again and again, and
+// collected as it is let go.
+func (a *app) restGesture(p *ui.Painter) {
+	g := &a.cache.gesture
+	if g.cv == nil {
+		return
+	}
+	now := p.Now()
+	if g.left.IsZero() {
+		g.left = now
+	}
+	if wait := gestureKeep - now.Sub(g.left); wait > 0 {
+		p.RepaintAfter(wait)
+		return
+	}
+	g.cv, g.key, g.left = nil, gestureKey{}, time.Time{}
+	go runtime.GC()
+}
+
+// gestureZoom is the zoom the picture is made at for the view, in its pixels
+// per world unit: never finer than the tiles', and such that n pixels a side
+// hold the canvas turned about its middle.
+func (a *app) gestureZoom(key gestureKey) (zoom float32, n int) {
+	z := a.view.Zoom * key.scale
+	// It stays in a circle as wide as its diagonal.
+	side := float32(math.Ceil(math.Hypot(float64(key.w), float64(key.h)))) + 8
+	n = int(min(side, gestureMax))
+	return min(z, a.cache.zoom, z*float32(n)/side), n
 }
 
 // gestureMax is the most pixels a side of the picture has.
@@ -55,14 +96,20 @@ func (a *app) showGesture(p *ui.Painter, r ui.Rect) bool {
 	if c.zoom == 0 || len(c.tiles) == 0 || c.version != a.doc.version {
 		// The drawing changed, as by undoing: the tiles draw anew first,
 		// and the picture is made from them in the next frame.
-		g.cv = nil
+		g.key = gestureKey{}
 		a.canvas.Repaint()
 		return false
 	}
-	if g.cv == nil || g.key != key || a.gestureFar(r) ||
-		g.zoom < 0.7*min(a.view.Zoom*sc, c.zoom) {
-		// The first of the gesture, or zoomed so far out that much shows past
-		// it, or back in to where the tiles are finer.
+	// Made anew for another drawing, or zoomed so far out that much shows
+	// past it, or back in to where the tiles are finer. One kept from the
+	// gesture before is to be as good as one made now.
+	fine, _ := a.gestureZoom(key)
+	least, far := 0.7*fine, float32(0.4)
+	if !g.left.IsZero() {
+		least, far = 0.95*fine, 0.1
+	}
+	g.left = time.Time{}
+	if g.cv == nil || g.key != key || g.zoom < least || a.gesturePast(r) > far {
 		a.makeGesture(p, r, key)
 	}
 	c.hold = true
@@ -81,19 +128,10 @@ func (a *app) showGesture(p *ui.Painter, r ui.Rect) bool {
 	return true
 }
 
-// viewBox is the box about the canvas r in the unturned view.
-func (a *app) viewBox(r ui.Rect) Rect {
-	b := emptyRect()
-	for _, c := range [4]ui.Point{{}, {X: r.W}, {Y: r.H}, {X: r.W, Y: r.H}} {
-		u := a.unturn(c.X, c.Y)
-		b = Rect{min(b.X0, u.X), min(b.Y0, u.Y), max(b.X1, u.X), max(b.Y1, u.Y)}
-	}
-	return b
-}
-
-// gestureFar says the view shows so much past the picture that making it
-// again costs less than painting around it in the frames to come.
-func (a *app) gestureFar(r ui.Rect) bool {
+// gesturePast is how much of the view shows past the picture, of 1: past
+// some, making it again costs less than painting around it in the frames to
+// come.
+func (a *app) gesturePast(r ui.Rect) float32 {
 	const n = 8
 	g, out := &a.cache.gesture, 0
 	for j := range n {
@@ -104,21 +142,14 @@ func (a *app) gestureFar(r ui.Rect) bool {
 			}
 		}
 	}
-	return out > n*n*2/5
+	return float32(out) / (n * n)
 }
 
 // makeGesture makes the picture about the view.
 func (a *app) makeGesture(p *ui.Painter, r ui.Rect, key gestureKey) {
 	c, g := &a.cache, &a.cache.gesture
-	z := a.view.Zoom * key.scale
-	// Turned about its middle, the canvas stays in a circle as wide as its
-	// diagonal; in the picture's pixels, never finer than the tiles'.
-	side := float32(math.Ceil(math.Hypot(float64(key.w), float64(key.h)))) + 8
-	g.zoom = min(z, c.zoom)
-	n := int(min(side, gestureMax))
-	if g.zoom*side/z > float32(n) {
-		g.zoom = z * float32(n) / side
-	}
+	var n int
+	g.zoom, n = a.gestureZoom(key)
 	wx, wy := a.toWorld(r.W/2, r.H/2)
 	// Whole pixels, for the tiles' to be the picture's at the same zoom.
 	ox := float32(math.Round(float64(float32(n)/2 - wx*g.zoom)))
