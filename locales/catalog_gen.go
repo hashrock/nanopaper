@@ -298,6 +298,30 @@ func (msgs Messages) ExportAllPages(count int) string {
 	return Catalog.Format(msgs.locale, "exportAllPages", map[string]any{"count": count})
 }
 
+// ExportZip says "Export as One Zip"
+// in the language the app shows.
+func ExportZip() string {
+	return Catalog.Say("exportZip", nil)
+}
+
+// ExportZip says "Export as One Zip"
+// in the language of msgs.
+func (msgs Messages) ExportZip() string {
+	return Catalog.Format(msgs.locale, "exportZip", nil)
+}
+
+// ExportPagesZip says "Export Pages as One Zip"
+// in the language the app shows.
+func ExportPagesZip() string {
+	return Catalog.Say("exportPagesZip", nil)
+}
+
+// ExportPagesZip says "Export Pages as One Zip"
+// in the language of msgs.
+func (msgs Messages) ExportPagesZip() string {
+	return Catalog.Format(msgs.locale, "exportPagesZip", nil)
+}
+
 // Exporting says "Exporting…"
 // in the language the app shows.
 func Exporting() string {

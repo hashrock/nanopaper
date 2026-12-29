@@ -422,15 +422,23 @@ func (a *app) boardJob(b Board, name string) exportJob {
 }
 
 // exportPages exports every page, numbered.
-func (a *app) exportPages() {
-	if len(a.doc.Boards) == 0 {
-		return
-	}
+func (a *app) exportPages() { a.runExport(a.pageJobs(), true) }
+
+// exportPagesZip exports every page, numbered, in one zip.
+func (a *app) exportPagesZip() {
+	name := a.docName.Peek()
+	a.runSave(a.pageJobs(), func(jobs []exportJob, progress func(int)) error {
+		return exportZip(name, jobs, progress)
+	})
+}
+
+// pageJobs are the exports of every page, numbered.
+func (a *app) pageJobs() []exportJob {
 	jobs := make([]exportJob, len(a.doc.Boards))
 	for i, b := range a.doc.Boards {
 		jobs[i] = a.boardJob(b, fmt.Sprintf("page-%03d", i+1))
 	}
-	a.runExport(jobs, true)
+	return jobs
 }
 
 // showPage fits the page i to the canvas.
@@ -753,6 +761,12 @@ func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side)
 				OnClick(func() {
 					open.Set(false)
 					a.exportPages()
+				})
+			ui.Button(locales.ExportZip()).Style(s.Width(s.Fill), s.MarginTop(4)).
+				Disabled(func() bool { return a.exporting.Get() != "" }).
+				OnClick(func() {
+					open.Set(false)
+					a.exportPagesZip()
 				})
 		})
 	}, ui.Placement{Side: side, Align: s.Start, Offset: 8})

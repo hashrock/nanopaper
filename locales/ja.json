@@ -22,6 +22,8 @@
   "editArtboardsMenu": "アートボードを編集…",
   "exportAll": "すべて書き出し（{count}枚）",
   "exportAllPages": "ページをすべて書き出し（{count}枚）",
+  "exportZip": "zip にまとめて書き出し",
+  "exportPagesZip": "ページを zip にまとめて書き出し",
   "exporting": "書き出し中…",
   "exportingProgress": "書き出し中 {done}/{total}",
   "exportFailed": "書き出せませんでした",

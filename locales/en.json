@@ -43,6 +43,8 @@
       }
     }
   },
+  "exportZip": "Export as One Zip",
+  "exportPagesZip": "Export Pages as One Zip",
   "exporting": "Exporting…",
   "exportingProgress": "Exporting {done}/{total}",
   "@exportingProgress": {

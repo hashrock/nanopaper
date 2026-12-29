@@ -212,6 +212,8 @@ func (a *app) controls(toolsRight bool) {
 				m.Separator()
 				m.Item(locales.ExportAllPages(len(a.doc.Boards))).
 					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
+				m.Item(locales.ExportPagesZip()).
+					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPagesZip)
 			})
 		iconButton(iconMore, locales.More()).Menu(func(m *ui.Menu) {
 			if a.current != "" {

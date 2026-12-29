@@ -1,15 +1,19 @@
 package main
 
 import (
+	"archive/zip"
 	"errors"
 	"image"
 	"image/png"
+	"io"
 	"math"
 	"nanopaper/locales"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/render"
@@ -23,7 +27,8 @@ import (
 // what the canvas shows, the strokes selected or all of them, a page or
 // the framing guide. One picture goes to the system's save dialog (the
 // Files picker on iPadOS); the pages, numbered, into a folder chosen on
-// desktops and to the share sheet on iPadOS.
+// desktops and to the share sheet on iPadOS, or as one zip of the same
+// files, to the save dialog and the share sheet.
 
 const (
 	exportScale  = 2    // pixels per world unit for the strokes: as at 100% on Retina
@@ -111,6 +116,16 @@ func (a *app) exportScreen() {
 // runExport draws jobs and saves them, on a goroutine: one picture, or
 // many, numbered, as pages.
 func (a *app) runExport(jobs []exportJob, many bool) {
+	if many {
+		a.runSave(jobs, exportMany)
+		return
+	}
+	a.runSave(jobs, func(jobs []exportJob, _ func(int)) error { return exportOne(jobs[0]) })
+}
+
+// runSave runs save on jobs, on a goroutine; save calls progress with the
+// number of each as it begins it.
+func (a *app) runSave(jobs []exportJob, save func(jobs []exportJob, progress func(int)) error) {
 	if a.exporting.Peek() != "" || len(jobs) == 0 {
 		return
 	}
@@ -120,12 +135,7 @@ func (a *app) runExport(jobs []exportJob, many bool) {
 		ctx.Post(func() { a.exporting.Set(locales.ExportingProgress(i, len(jobs))) })
 	}
 	go func() {
-		var err error
-		if many {
-			err = exportMany(jobs, progress)
-		} else {
-			err = exportOne(jobs[0])
-		}
+		err := save(jobs, progress)
 		ctx.Post(func() {
 			a.exporting.Set("")
 			if err != nil {
@@ -191,20 +201,97 @@ func exportMany(jobs []exportJob, progress func(int)) error {
 	return nil
 }
 
-func writeJob(j exportJob, path string) error {
-	img, err := renderArea(j.strokes, j.area, j.ppw)
-	if err != nil {
+// exportZip draws jobs into one zip, named after the drawing, and has the
+// user save it, or on iPadOS share it. Tests of the controls replace it.
+var exportZip = func(drawing string, jobs []exportJob, progress func(int)) error {
+	name := zipName(drawing)
+	tmp := filepath.Join(tempDir(), name)
+	if err := writeZip(jobs, tmp, progress); err != nil {
 		return err
 	}
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		// The sheet reads the file after Share returns: the system clears
+		// the folder.
+		return mygo.Share(mygo.ShareOptions{Files: []string{tmp}})
+	}
+	defer os.Remove(tmp)
+	_, err := mygo.Dialog.SaveCopy(tmp, name)
+	return err
+}
+
+// zipName is the file name of a zip of drawing's pages: the drawing's name
+// without what file systems refuse, and the time.
+func zipName(drawing string) string {
+	const maxName = 180 // bytes, of the 255 a file's name has
+	name := strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, drawing)
+	if len(name) > maxName {
+		n := maxName
+		for !utf8.RuneStart(name[n]) {
+			n--
+		}
+		name = name[:n]
+	}
+	name = strings.Trim(name, " .")
+	if name == "" {
+		name = "nanopaper"
+	}
+	return name + "-" + stamp() + ".zip"
+}
+
+// writeZip draws jobs into the zip at path, in their order, each named as
+// exportMany names its file; it leaves no file when it fails.
+func writeZip(jobs []exportJob, path string, progress func(int)) (err error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := png.Encode(f, img); err != nil {
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(path)
+		}
+	}()
+	z := zip.NewWriter(f)
+	for i, j := range jobs {
+		progress(i + 1)
+		// Stored: a PNG is compressed already.
+		w, err := z.CreateHeader(&zip.FileHeader{Name: j.name + ".png", Method: zip.Store, Modified: time.Now()})
+		if err != nil {
+			return err
+		}
+		if err := drawJob(j, w); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
+func writeJob(j exportJob, path string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := drawJob(j, f); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
+}
+
+// drawJob draws j into w as a PNG.
+func drawJob(j exportJob, w io.Writer) error {
+	img, err := renderArea(j.strokes, j.area, j.ppw)
+	if err != nil {
+		return err
+	}
+	return png.Encode(w, img)
 }
 
 // exportArea returns the world rectangle an export of strokes shows and
