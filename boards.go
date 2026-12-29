@@ -294,19 +294,47 @@ func (a *app) nextBoard() (b Board, beside bool) {
 	return Board{cx - r.w*k/2, cy - r.h*k/2, r.w * k, r.h * k}, false
 }
 
-// addBoard adds the page nextBoard says; it is selected and shown.
+// addBoard adds the page nextBoard says; it is selected. The view stays, that
+// the next may follow it, unless the page is all out of it.
 func (a *app) addBoard() {
-	c := a.canvas.Bounds()
 	b, _ := a.nextBoard()
 	a.doc.SetBoards(append(slices.Clip(a.doc.Boards), b))
 	a.afterChange()
 	i := len(a.doc.Boards) - 1
 	a.boardSel.Set(i)
-	// Moved into view, at the zoom it has, when it is not.
+	a.panToBoard(b)
+}
+
+// panToBoard moves the view as little as shows b between the controls, or its
+// middle if it is larger, when none of b shows; the zoom and the angle stay.
+func (a *app) panToBoard(b Board) {
+	c := a.canvas.Bounds()
 	x0, y0, x1, y1 := a.boardScreen(b)
-	if x0 < 0 || y0 < 0 || x1 > c.W || y1 > c.H {
-		a.showPage(i)
+	// The page on the canvas and the canvas in the unturned view, each in the
+	// box about its corners: the two lie over each other if both boxes do.
+	on := boxOf(a.turn(x0, y0), a.turn(x1, y0), a.turn(x0, y1), a.turn(x1, y1))
+	seen := boxOf(a.unturn(0, 0), a.unturn(c.W, 0), a.unturn(0, c.H), a.unturn(c.W, c.H))
+	if on.X0 < c.W && on.X1 > 0 && on.Y0 < c.H && on.Y1 > 0 &&
+		x0 < seen.X1 && x1 > seen.X0 && y0 < seen.Y1 && y1 > seen.Y0 {
+		return
 	}
+	into := func(p0, p1, lo, hi float32) float32 {
+		if p1-p0 > hi-lo {
+			return (lo+hi)/2 - (p0+p1)/2
+		}
+		return max(lo-p0, 0) + min(hi-p1, 0)
+	}
+	a.panScreen(into(on.X0, on.X1, 70, c.W-70), into(on.Y0, on.Y1, 75, c.H-95))
+	a.save()
+}
+
+// boxOf is the box about ps.
+func boxOf(ps ...ui.Point) Rect {
+	r := Rect{ps[0].X, ps[0].Y, ps[0].X, ps[0].Y}
+	for _, p := range ps {
+		r = Rect{min(r.X0, p.X), min(r.Y0, p.Y), max(r.X1, p.X), max(r.Y1, p.Y)}
+	}
+	return r
 }
 
 // duplicateBoard copies the page i beside it, as addBoard would place the

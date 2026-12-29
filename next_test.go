@@ -372,3 +372,57 @@ func TestDashBox(t *testing.T) {
 	a.canvas.Repaint()
 	tt.Frame()
 }
+
+// TestAddBoardKeepsView: a page added, by the bar or its preview, leaves the
+// view as it is, though part of the page is out of it; one all out of it is
+// moved to, at the zoom and the angle there are. The list of pages still
+// fits the one chosen to the canvas.
+func TestAddBoardKeepsView(t *testing.T) {
+	for _, angle := range []float32{0, 0.5} {
+		for _, bar := range []bool{true, false} {
+			a, tt := nextApp(t, 1)
+			// The next page half out at the left.
+			a.placeWorld(550, 250, 20, 300, 1.5, angle)
+			a.canvas.Repaint()
+			tt.Frame()
+			v := a.view
+			next, _ := a.nextBoard()
+			if bar {
+				if err := tt.Click(locales.AddPage()); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				x, y := (next.X+next.W-5)*v.Zoom+v.TX, (next.Y+next.H/2)*v.Zoom+v.TY
+				drag(tt, a.turn(x, y))
+			}
+			tt.Frame()
+			if len(a.doc.Boards) != 2 || a.view != v || a.angle != angle {
+				t.Errorf("angle %v, bar %v: %d pages, the view %v at %v from %v", angle, bar, len(a.doc.Boards), a.view, a.angle, v)
+			}
+		}
+
+		// All out of it.
+		a, tt := nextApp(t, 1)
+		a.placeWorld(700, 250, 20, 300, 1.5, angle)
+		a.canvas.Repaint()
+		tt.Frame()
+		v := a.view
+		tt.Click(locales.AddPage())
+		tt.Frame()
+		if a.view.Zoom != v.Zoom || a.angle != angle || a.view == v {
+			t.Errorf("angle %v: the view %v at %v from %v", angle, a.view, a.angle, v)
+		}
+		c := a.canvas.Bounds()
+		b := a.doc.Boards[1]
+		for _, w := range [][2]float32{{b.X, b.Y}, {b.X + b.W, b.Y}, {b.X, b.Y + b.H}, {b.X + b.W, b.Y + b.H}} {
+			p := a.turn(w[0]*a.view.Zoom+a.view.TX, w[1]*a.view.Zoom+a.view.TY)
+			if p.X < 69 || p.Y < 74 || p.X > c.W-69 || p.Y > c.H-94 {
+				t.Errorf("angle %v: a corner of the page added is at %v", angle, p)
+			}
+		}
+		a.showPage(0)
+		if a.view.Zoom == v.Zoom {
+			t.Errorf("angle %v: a page chosen is not fitted", angle)
+		}
+	}
+}
