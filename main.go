@@ -36,10 +36,12 @@ type app struct {
 	saver    *saver
 
 	canvas ui.Element
-	// floats are the controls over the canvas (controls.go); penOff is a
-	// touch of the pencil that went down on them, which they take.
-	floats []ui.Element
-	penOff bool
+	// floats are the panels over the canvas, and overlays what opens over it
+	// (controls.go); penOff is a touch of the pencil that went down on them,
+	// which they take.
+	floats   []ui.Element
+	overlays []*overlay
+	penOff   bool
 	// penDown is the pencil down, since penAt its last sample: what it does
 	// is its own, whatever the hand with it touches (penHolds).
 	penDown bool
@@ -66,7 +68,8 @@ type app struct {
 	hasSel   *ui.Signal[bool]
 	// exporting is what the export button says while it works, "" when
 	// idle.
-	exporting *ui.Signal[string]
+	exporting    *ui.Signal[string]
+	picturesHeld bool // no picture is drawn, of an export or a thumbnail (tests)
 
 	sel selection
 
@@ -453,7 +456,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 	}
 	switch ev.Kind {
 	case ui.PointerPress:
-		if b := a.canvas.Bounds(); a.onControls(ev.X+b.X, ev.Y+b.Y) {
+		if b := a.canvas.Bounds(); !a.canvasTakes(ev.X+b.X, ev.Y+b.Y) {
 			return // between the buttons of a panel, which let it through
 		}
 		a.canvas.Focus()
@@ -973,7 +976,7 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			}
 			// The module sees the pencil over all of the window: what goes
 			// down on the controls is theirs, which MyGo presses.
-			a.penOff = a.onControls(float32(sm.X), float32(sm.Y))
+			a.penOff = !a.canvasTakes(float32(sm.X), float32(sm.Y))
 			if !a.penOff {
 				a.begin(pt, pr)
 			}

@@ -238,8 +238,8 @@ func (a *app) layersButton(side ui.Side) {
 				s.Padding(0, 3), s.Background(ink), s.TextColor(s.RGB(255, 255, 255)),
 				s.FontSize(10), s.FontWeight(s.Bold), s.TextAlign(s.Center), tnum)
 		})
-	ui.Popover(btn, open, func(p ui.Element) {
-		a.float(p).Style(popover, s.Padding(8), s.Gap(2), s.Width(228))
+	a.popover(btn, open, func(p ui.Element) {
+		p.Style(s.Padding(8), s.Gap(2), s.Width(228))
 		ui.Dynamic(func() {
 			a.layersVer.Get()
 			active := a.layer.Get()
@@ -267,6 +267,7 @@ func (a *app) layersButton(side ui.Side) {
 							}
 							return s.Of()
 						})).
+						AccessSelected(l.ID == active).
 						OnClick(func() { a.layer.Set(l.ID) })
 					a.layerSwatches(l.ID)
 				})

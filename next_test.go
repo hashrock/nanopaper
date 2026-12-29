@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"testing"
 
@@ -434,8 +435,9 @@ func TestNextPlusMiddle(t *testing.T) {
 	for _, n := range []int{0, 1} {
 		a, tt := nextApp(t, n)
 		c := a.canvas.Bounds()
+		var img *image.RGBA
 		blue := func(x, y float32) bool {
-			px := tt.Image().RGBAAt(int(c.X+x), int(c.Y+y))
+			px := img.RGBAAt(int(c.X+x), int(c.Y+y))
 			return int(px.B)-int(px.R) > 150
 		}
 		for _, at := range []ui.Point{{X: 450, Y: 300}, {X: 110, Y: 300}, {X: 880, Y: 300}, {X: 450, Y: 20}} {
@@ -447,6 +449,7 @@ func TestNextPlusMiddle(t *testing.T) {
 			}
 			a.canvas.Repaint()
 			tt.Frame()
+			img = tt.Image()
 			// Beside the cross, on the disc.
 			if !blue(at.X+7, at.Y+7) || !blue(at.X-7, at.Y-7) {
 				t.Errorf("%d pages: no plus in the middle, at %v", n, at)
@@ -460,6 +463,7 @@ func TestNextPlusMiddle(t *testing.T) {
 		a.placeWorld(b.X+b.W/2, b.Y+b.H/2, -60, 300, 3, 0)
 		a.canvas.Repaint()
 		tt.Frame()
+		img = tt.Image()
 		for x := float32(1); x < 88; x += 5 {
 			for y := float32(160); y < 450; y += 5 {
 				if x > 70 && blue(x, y) {

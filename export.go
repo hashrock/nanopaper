@@ -131,6 +131,9 @@ func (a *app) runSave(jobs []exportJob, save func(jobs []exportJob, progress fun
 	}
 	ctx := ui.Current()
 	a.exporting.Set(locales.Exporting())
+	if a.picturesHeld {
+		return
+	}
 	progress := func(i int) {
 		ctx.Post(func() { a.exporting.Set(locales.ExportingProgress(i, len(jobs))) })
 	}

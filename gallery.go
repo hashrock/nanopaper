@@ -85,6 +85,9 @@ func (a *app) leaveDrawing() {
 // thumbnail writes the thumbnail of the drawing shown, as the drawing id,
 // on a goroutine, and lists the drawings anew once it has.
 func (a *app) thumbnail(id string) {
+	if a.picturesHeld {
+		return
+	}
 	shown := a.doc.ordered()
 	strokes := make([]*Stroke, len(shown))
 	for i, st := range shown {
@@ -232,7 +235,7 @@ var (
 
 // gallery is the gallery's dialog, and those it opens.
 func (a *app) gallery() {
-	ui.Dialog(a.galleryOpen, func(panel ui.Element) {
+	a.dialog(a.galleryOpen, func(panel ui.Element) {
 		// Most of the window, the drawings scrolling under the title.
 		panel.Label(locales.Drawings()).Style(s.Width(s.Percent(92)), s.MaxWidth(1200), s.Height(s.Percent(88)),
 			s.Padding(20), s.Gap(14), s.Radius(14))
@@ -256,7 +259,7 @@ func (a *app) gallery() {
 		})
 	})
 
-	ui.Dialog(a.renameOpen, func(panel ui.Element) {
+	a.dialog(a.renameOpen, func(panel ui.Element) {
 		panel.Label(locales.Rename()).Style(s.Width(s.Percent(92)), s.MaxWidth(380), s.Padding(20), s.Gap(14), s.Radius(14))
 		ui.Text(locales.Rename()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		done := func() {
@@ -270,7 +273,7 @@ func (a *app) gallery() {
 		})
 	})
 
-	ui.AlertDialog(a.deleteOpen, func() string { return locales.DeleteDrawing(a.deleteName.Get()) },
+	a.alert(a.deleteOpen, func() string { return locales.DeleteDrawing(a.deleteName.Get()) },
 		locales.DeleteDrawingNote(),
 		ui.AlertButton{Label: locales.Cancel()},
 		ui.AlertButton{Label: locales.Delete(), Destructive: true, OnClick: func() { a.deleteDrawing(a.deleting) }})

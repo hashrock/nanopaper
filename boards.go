@@ -676,7 +676,7 @@ func (a *app) boardBar() {
 }
 
 func (a *app) boardBarPanel() {
-	a.float(ui.Row()).Style(panel, s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
+	a.panel(ui.Row()).Style(s.Position(s.Relative), s.MaxWidth(560), s.Width(s.Fill), s.Wrap(true),
 		s.Padding(6, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			i := a.boardSel.Get()
@@ -721,8 +721,8 @@ func (a *app) boardBarLeave() {
 
 // pagesPanel is the list of pages, in a popover from anchor.
 func (a *app) pagesPanel(anchor ui.Element, open *ui.Signal[bool], side ui.Side) {
-	ui.Popover(anchor, open, func(p ui.Element) {
-		a.float(p).Style(popover, s.Padding(8), s.Gap(2), s.Width(232))
+	a.popover(anchor, open, func(p ui.Element) {
+		p.Style(s.Padding(8), s.Gap(2), s.Width(232))
 		// Made anew as the pages change: the popover's content is made once
 		// as it opens.
 		ui.Dynamic(func() {

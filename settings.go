@@ -112,7 +112,7 @@ var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.
 
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {
-	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
+	a.dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Label(locales.Settings()).Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
 		ui.Text(locales.Settings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		ui.Box().Style(settingRow).Children(func() {

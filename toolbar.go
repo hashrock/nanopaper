@@ -72,10 +72,10 @@ var (
 		s.BorderWidth(0.5), s.BorderColor(s.RGBA(0, 0, 0, 0.08)),
 		s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.08)}),
 	)
-	panel = s.Of(surface,
+	panelLook = s.Of(surface,
 		s.Position(s.Absolute), s.Gap(0), s.Padding(4), s.Align(s.Center), s.Radius(14),
 	)
-	popover = s.Of(surface, s.Background(s.RGB(255, 255, 255)), s.Radius(16))
+	popoverLook = s.Of(surface, s.Background(s.RGB(255, 255, 255)), s.Radius(16))
 	// iconBtn: a 44 pt target (a finger's) round a 20 pt icon. Checked is
 	// the tool drawing with, or a mode on.
 	iconBtn = s.Of(
@@ -116,7 +116,7 @@ func (a *app) controls(toolsRight bool) {
 		railAt, actionsAt, sizeSide = s.Right(14), s.Left(14), ui.SideLeft
 	}
 	pagesOpen := ui.NewSignal(false)
-	a.float(ui.Column()).Style(panel, s.Top(14), railAt).Children(func() {
+	a.panel(ui.Column()).Style(s.Top(14), railAt).Children(func() {
 		for _, t := range []struct {
 			tool Tool
 			icon *ui.SVG
@@ -148,8 +148,8 @@ func (a *app) controls(toolsRight bool) {
 				})
 			a.sizeFlash(sizeSide, sizeOpen)
 		})
-		ui.Popover(size, sizeOpen, func(p ui.Element) {
-			a.float(p).Style(popover, s.Padding(12), s.Gap(12), s.Width(268))
+		a.popover(size, sizeOpen, func(p ui.Element) {
+			p.Style(s.Padding(12), s.Gap(12), s.Width(268))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Size()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
@@ -176,7 +176,7 @@ func (a *app) controls(toolsRight bool) {
 	})
 
 	// The zoom, what acts on the selection or the drawing, and the rest.
-	a.float(ui.Row()).Style(panel, s.Top(14), actionsAt).Children(func() {
+	a.panel(ui.Row()).Style(s.Top(14), actionsAt).Children(func() {
 		// The gallery, once the app has a library (not in tests).
 		iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
 			Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)
