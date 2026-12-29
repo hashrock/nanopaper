@@ -343,8 +343,10 @@ func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z flo
 		tl.drawn, tl.drawnZoom = append(tl.drawn[:0], tl.strokes...), z
 		t := tl.target(z)
 		tl.cv.Draw(p, func(cp *ui.Painter) {
+			// Of drawn, not strokes, let go below: MyGo calls this again
+			// later in the frame, when its atlas fills up.
 			c.b.reset()
-			for _, s := range tl.strokes {
+			for _, s := range tl.drawn {
 				c.b.add(cp, s, t)
 			}
 			c.b.flush(cp, t)

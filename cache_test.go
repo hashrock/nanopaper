@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -226,6 +227,50 @@ func TestCacheDiagonal(t *testing.T) {
 	tt.Frame()
 	if n, worst := diff(got, tt.Image()); n > 0 {
 		t.Errorf("%d pixels differ from drawing everything anew (by up to %d)", n, worst)
+	}
+}
+
+// TestTilesPaintedAgain: a frame MyGo paints again, as its atlas of glyphs
+// and masks filled up, keeps the strokes of the tiles it drew.
+func TestTilesPaintedAgain(t *testing.T) {
+	// frame shows a stroke, in a frame that fills the atlas or not.
+	frame := func(fill bool) (*image.RGBA, int) {
+		a := newApp()
+		on, paints := false, 0
+		var over ui.Element
+		tt := ui.NewTester(func() {
+			a.layout()
+			over = ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(1), s.Height(1)).Draw(func(p *ui.Painter, r ui.Rect) {
+				paints++
+				for i := 0; on && i < 40; i++ {
+					// Masks no frame before made, more than the atlas has room for.
+					var path ui.Path
+					path.MoveTo(0, 0)
+					path.LineTo(300, float32(i))
+					path.LineTo(float32(i), 300)
+					path.Close()
+					p.FillPath(&path, ink)
+				}
+			})
+		}, 800, 600)
+		a.doc.Add(&Stroke{Size: 6, Flow: 1.1, Pts: []Point{{100, 100, 0.8}, {700, 500, 0.8}}})
+		on, paints = fill, 0
+		a.canvas.Repaint()
+		over.Repaint()
+		tt.Frame()
+		n := paints
+		on = false
+		over.Repaint()
+		tt.Frame()
+		return tt.Image(), n
+	}
+	want, _ := frame(false)
+	got, paints := frame(true)
+	if paints < 2 {
+		t.Fatalf("the frame was painted %d times: its atlas did not fill up", paints)
+	}
+	if n, worst := diff(got, want); n > 0 {
+		t.Errorf("%d pixels differ from a frame painted once (by up to %d)", n, worst)
 	}
 }
 
