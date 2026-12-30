@@ -730,6 +730,54 @@ func (msgs Messages) ExportSizeLabel() string {
 	return Catalog.Format(msgs.locale, "exportSizeLabel", nil)
 }
 
+// ExportBack says "Export background"
+// in the language the app shows.
+func ExportBack() string {
+	return Catalog.Say("exportBack", nil)
+}
+
+// ExportBack says "Export background"
+// in the language of msgs.
+func (msgs Messages) ExportBack() string {
+	return Catalog.Format(msgs.locale, "exportBack", nil)
+}
+
+// BackPaper says "Paper"
+// in the language the app shows.
+func BackPaper() string {
+	return Catalog.Say("backPaper", nil)
+}
+
+// BackPaper says "Paper"
+// in the language of msgs.
+func (msgs Messages) BackPaper() string {
+	return Catalog.Format(msgs.locale, "backPaper", nil)
+}
+
+// BackPlain says "Color only"
+// in the language the app shows.
+func BackPlain() string {
+	return Catalog.Say("backPlain", nil)
+}
+
+// BackPlain says "Color only"
+// in the language of msgs.
+func (msgs Messages) BackPlain() string {
+	return Catalog.Format(msgs.locale, "backPlain", nil)
+}
+
+// BackClear says "Transparent"
+// in the language the app shows.
+func BackClear() string {
+	return Catalog.Say("backClear", nil)
+}
+
+// BackClear says "Transparent"
+// in the language of msgs.
+func (msgs Messages) BackClear() string {
+	return Catalog.Format(msgs.locale, "backClear", nil)
+}
+
 // NextPage says "Next page"
 // in the language the app shows.
 func NextPage() string {

@@ -22,6 +22,8 @@ type settings struct {
 	ToolsRight bool `json:"toolsRight"`
 	// ExportSize is the longest side of an exported page, in pixels.
 	ExportSize int `json:"exportSize,omitempty"`
+	// ExportBack is what exports have behind the strokes.
+	ExportBack Backdrop `json:"exportBack,omitempty"`
 	// PageFlow is where a page added puts the next: of pageFlows.
 	PageFlow int `json:"pageFlow"`
 	// NoPagePreview hides the next page's preview, which shows with no
@@ -74,6 +76,7 @@ func (a *app) settingsNow() settings {
 	return settings{
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
+		ExportBack: Backdrop(a.exportBack.Peek()),
 		PageFlow:   a.pageFlow.Peek(),
 
 		NoPagePreview: !a.pagePreview.Peek(),
@@ -97,6 +100,9 @@ func (a *app) applySettings(st settings) {
 	a.toolSide.Set(side)
 	if i := slices.Index(exportSizes, st.ExportSize); i >= 0 {
 		a.exportSize.Set(i)
+	}
+	if st.ExportBack >= 0 && st.ExportBack < backdropCount {
+		a.exportBack.Set(int(st.ExportBack))
 	}
 	if st.PageFlow >= 0 && st.PageFlow < pageFlowCount {
 		a.pageFlow.Set(st.PageFlow)
@@ -140,6 +146,10 @@ func (a *app) settingsDialog() {
 			ui.Segmented(a.exportSize, "1024", "2048", "4096").Label(locales.ExportSizeLabel())
 		})
 		ui.Box().Style(settingRow).Children(func() {
+			ui.Text(locales.ExportBack()).Style(s.TextColor(ink))
+			ui.Segmented(a.exportBack, backdropNames()...).Label(locales.ExportBack())
+		})
+		ui.Box().Style(settingRow).Children(func() {
 			ui.Text(locales.NextPage()).Style(s.TextColor(ink))
 			ui.Segmented(a.pageFlow, pageFlows()...).Label(locales.NextPageLabel())
 		})
@@ -173,6 +183,7 @@ func (a *app) settingsDialog() {
 	ui.Effect(func() {
 		a.toolSide.Get()
 		a.exportSize.Get()
+		a.exportBack.Get()
 		a.pageFlow.Get()
 		a.pagePreview.Get()
 		a.moveArt.Get()
