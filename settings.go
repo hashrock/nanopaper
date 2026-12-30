@@ -148,6 +148,10 @@ func (a *app) settingsDialog() {
 			ui.Switch(a.pagePreview, "").Label(locales.PagePreview())
 		})
 		ui.Box().Style(settingRow).Children(func() {
+			ui.Text(locales.Paper()).Style(s.TextColor(ink))
+			ui.Segmented(a.paper, paperNames()...).Label(locales.PaperLabel())
+		})
+		ui.Box().Style(settingRow).Children(func() {
 			ui.Text(locales.PenCurve()).Style(s.TextColor(ink))
 			ui.Button(locales.AdjustMenu()).Label(locales.AdjustPenCurve()).OnClick(a.openCurve)
 		})
@@ -161,6 +165,9 @@ func (a *app) settingsDialog() {
 			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
 		})
 	})
+
+	// The paper is the drawing's own.
+	ui.Effect(func() { a.setPaper(Paper(a.paper.Get())) })
 
 	// Saved as they change, once the app has a folder to keep them in.
 	ui.Effect(func() {

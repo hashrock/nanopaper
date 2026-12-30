@@ -28,6 +28,7 @@ type target struct {
 	ox, oy float32 // where world (0, 0) is, in units
 	unitPx float32 // device pixels per unit
 	clip   Rect    // visible area, in units
+	paper  Paper   // what it is on
 }
 
 // batch collects instances and draws them in chunks the GPU takes.
@@ -53,7 +54,7 @@ func (b *batch) draw(p *ui.Painter, t target) {
 		return
 	}
 	vals := strokeShader.NewValues()
-	vals.Float(zoomVar, t.zoom).Float(unitPxVar, t.unitPx)
+	vals.Float(zoomVar, t.zoom).Float(unitPxVar, t.unitPx).Float(toothVar, t.paper.tooth())
 	for i := 0; i < len(b.rects); i += shader.MaxInstances {
 		j := min(i+shader.MaxInstances, len(b.rects))
 		strokeShader.DrawInstances(p, shader.Instances{
@@ -67,6 +68,7 @@ func (b *batch) draw(p *ui.Painter, t target) {
 var (
 	zoomVar   = strokeShader.Uniform("Zoom")
 	unitPxVar = strokeShader.Uniform("UnitPx")
+	toothVar  = strokeShader.Uniform("Tooth")
 )
 
 // addStroke appends the instances of a stroke's visible segments.
@@ -240,12 +242,13 @@ type tile struct {
 	seen  int // last frame it showed in
 	// strokes are the strokes over it, while it is drawn.
 	strokes []*Stroke
-	// drawn are the strokes it was drawn with, at drawnZoom: a tile to
+	// drawn are the strokes it was drawn with, at drawnZoom on drawnPaper: a tile to
 	// draw again with the same strokes at the same zoom is drawn as it is
 	// already (a stroke added and erased between two frames, many changes
 	// marking every tile, a zoom away and back).
-	drawn     []*Stroke
-	drawnZoom float32
+	drawn      []*Stroke
+	drawnZoom  float32
+	drawnPaper Paper
 }
 
 const tileSize = 512
@@ -310,7 +313,7 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 		}
 	}
 	if len(stale) > 0 {
-		c.drawTiles(p, stale, doc.ordered(), z)
+		c.drawTiles(p, stale, doc.ordered(), z, doc.Paper)
 	}
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
@@ -337,18 +340,19 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 // drawTiles draws the tiles stale at z device pixels per world unit:
 // one pass over the strokes sorts them into the tiles they cross, then
 // each tile draws its own.
-func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32) {
+func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32, paper Paper) {
 	sortIntoTiles(stale, strokes, z)
 	for _, tl := range stale {
 		tl.valid = true
-		if tl.drawnZoom == z && slices.Equal(tl.drawn, tl.strokes) {
+		if tl.drawnZoom == z && tl.drawnPaper == paper && slices.Equal(tl.drawn, tl.strokes) {
 			clear(tl.strokes)
 			tl.strokes = tl.strokes[:0]
 			continue
 		}
 		c.tilesDrawn++
-		tl.drawn, tl.drawnZoom = append(tl.drawn[:0], tl.strokes...), z
+		tl.drawn, tl.drawnZoom, tl.drawnPaper = append(tl.drawn[:0], tl.strokes...), z, paper
 		t := tl.target(z)
+		t.paper = paper
 		tl.cv.Draw(p, func(cp *ui.Painter) {
 			c.b.reset()
 			for _, s := range tl.strokes {
@@ -600,7 +604,7 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	// A pixel's margin all round.
 	x0, y0 := wb.X0-1/ppw, wb.Y0-1/ppw
 	o.world = Rect{x0, y0, x0 + float32(w)/ppw, y0 + float32(h)/ppw}
-	t := target{zoom: ppw, ox: -x0 * ppw, oy: -y0 * ppw, unitPx: 1, clip: Rect{0, 0, float32(w), float32(h)}}
+	t := target{zoom: ppw, ox: -x0 * ppw, oy: -y0 * ppw, unitPx: 1, clip: Rect{0, 0, float32(w), float32(h)}, paper: doc.Paper}
 	o.cv.Draw(p, func(cp *ui.Painter) {
 		b.reset()
 		for _, s := range shown {

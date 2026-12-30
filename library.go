@@ -33,6 +33,7 @@ const (
 type drawingMeta struct {
 	Name    string    `json:"name"`
 	Created time.Time `json:"created"`
+	Paper   Paper     `json:"paper,omitempty"`
 }
 
 // drawingInfo is a drawing as the gallery lists it.
@@ -159,6 +160,13 @@ func (l library) duplicate(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if k := l.meta(id).Paper; k != PaperSketch {
+		m := l.meta(cp)
+		m.Paper = k
+		if err := l.writeMeta(cp, m); err != nil {
+			return "", err
+		}
+	}
 	for _, n := range []string{logName, viewName, thumbName} {
 		b, err := os.ReadFile(filepath.Join(l.path(id), n))
 		if err != nil {
@@ -189,7 +197,7 @@ func (l library) trash(id string) error {
 
 // writeThumb writes the thumbnail of a drawing of strokes (copies, for
 // another goroutine) into dir, or removes it for none.
-func writeThumb(dir string, strokes []*Stroke) error {
+func writeThumb(dir string, strokes []*Stroke, paper Paper) error {
 	path := filepath.Join(dir, thumbName)
 	if len(strokes) == 0 {
 		err := os.Remove(path)
@@ -203,7 +211,7 @@ func writeThumb(dir string, strokes []*Stroke) error {
 	if long <= 0 || math.IsInf(float64(long), 0) {
 		return nil
 	}
-	img, err := renderArea(strokes, area, thumbSize/long)
+	img, err := renderArea(strokes, area, thumbSize/long, paper)
 	if err != nil {
 		return err
 	}

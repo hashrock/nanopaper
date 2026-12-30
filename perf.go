@@ -92,6 +92,12 @@ func perfCount() int {
 	return n
 }
 
+// perfPaper is the paper to measure on: HASHPAPER_PAPER, 1 for a flyer.
+func perfPaper() Paper {
+	k, _ := strconv.Atoi(os.Getenv("HASHPAPER_PAPER"))
+	return Paper(k).valid()
+}
+
 // tick runs after each painted frame.
 func (pr *perfRun) tick(a *app, p *ui.Painter) {
 	now := time.Now()

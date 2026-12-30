@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
 
 	"nanopaper/modules/pencil"
 )
@@ -157,8 +156,10 @@ type app struct {
 	// pencilSmooth: the pencil draws without the paper's grain (1) or
 	// with it (0).
 	pencilSmooth *ui.Signal[int]
-	two          twoFingers
-	fingersDown  int
+	// paper is the paper of the drawing shown (Document.Paper).
+	paper       *ui.Signal[int]
+	two         twoFingers
+	fingersDown int
 	// manyFingers: more than one finger has been down since the first of
 	// those down, or last down, landed.
 	manyFingers    bool
@@ -221,6 +222,7 @@ func newApp() *app {
 		layersOpen:   ui.NewSignal(false),
 		zoomText:     ui.NewSignal("100%"),
 		pencilSmooth: ui.NewSignal(0),
+		paper:        ui.NewSignal(0),
 		docName:      ui.NewSignal(""),
 		sizeOpen:     ui.NewSignal(false),
 		pencilOnly:   ui.NewSignal(0),
@@ -385,7 +387,6 @@ var (
 	paperUnitPx = paperShader.Uniform("UnitPx")
 	paperOffset = paperShader.Uniform("Offset")
 	paperPaper  = paperShader.Uniform("Paper")
-	paperValues = paperShader.NewValues()
 )
 
 func (a *app) paint(p *ui.Painter, r ui.Rect) {
@@ -418,11 +419,7 @@ func (a *app) paintSheet(p *ui.Painter, r ui.Rect) {
 
 // paintPaper paints the paper over r, in the view v, where a GPU does.
 func (a *app) paintPaper(p *ui.Painter, r ui.Rect, v View) {
-	if p.Accelerated() {
-		paperValues.Float(paperZoom, v.Zoom).Float(paperUnitPx, p.Scale()).
-			Vec2(paperOffset, v.TX, v.TY).Color(paperPaper, paperColor)
-		paperShader.Draw(p, r, shader.Options{Values: paperValues})
-	}
+	a.doc.Paper.draw(p, r, v.TX, v.TY, v.Zoom)
 }
 
 // paintOver paints what goes over the sheet: the stroke being drawn, the
@@ -437,6 +434,7 @@ func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
 			oy:     r.Y + v.TY,
 			unitPx: p.Scale(),
 			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
+			paper:  a.doc.Paper,
 		}
 		a.liveDraw.draw(p, a.cur, a.predicted, t)
 	} else if a.liveDraw.s != nil {
@@ -445,7 +443,7 @@ func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
 	if a.filling != nil {
 		a.paintFilling(p, target{
 			zoom: v.Zoom, ox: r.X + v.TX, oy: r.Y + v.TY, unitPx: p.Scale(),
-			clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
+			clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}, paper: a.doc.Paper,
 		})
 	}
 
@@ -1030,6 +1028,8 @@ func main() {
 	mygo.App.WhenReady(func() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
+			a.doc.Paper = perfPaper()
+			a.paper.Set(int(a.doc.Paper))
 		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			a.dataDir = dir
 			st := loadSettings(dir)

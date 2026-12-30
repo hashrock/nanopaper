@@ -196,7 +196,7 @@ func TestPageExport(t *testing.T) {
 	if err := writeJob(j, path); err != nil {
 		t.Fatal(err)
 	}
-	img, err := renderArea(j.strokes, j.area, j.ppw)
+	img, err := renderArea(j.strokes, j.area, j.ppw, PaperSketch)
 	if err != nil {
 		t.Fatal(err)
 	}

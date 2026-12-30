@@ -15,7 +15,7 @@ func TestStartSteady(t *testing.T) {
 		for i := range 20 {
 			st.Pts = append(st.Pts, Point{0.35 * float32(i), 0, 0.3})
 			st.grow()
-			img, err := renderArea([]*Stroke{st}, Rect{-8, -8, 16, 8}, 4)
+			img, err := renderArea([]*Stroke{st}, Rect{-8, -8, 16, 8}, 4, PaperSketch)
 			if err != nil {
 				t.Fatal(err)
 			}

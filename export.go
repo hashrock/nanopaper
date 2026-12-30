@@ -19,7 +19,6 @@ import (
 	"github.com/egoist/mygo/plugins/render"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
 )
 
 // Exporting draws a rectangle of the drawing on the paper into a PNG,
@@ -45,6 +44,7 @@ type exportJob struct {
 	area    Rect
 	ppw     float32
 	strokes []*Stroke
+	paper   Paper
 	name    string // the file's name, without .png
 }
 
@@ -53,7 +53,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 	if long := max(area.X1-area.X0, area.Y1-area.Y0) * ppw; long > exportMax {
 		ppw *= exportMax / long
 	}
-	j := exportJob{area: area, ppw: ppw, name: name}
+	j := exportJob{area: area, ppw: ppw, paper: a.doc.Paper, name: name}
 	for _, st := range a.doc.ordered() {
 		if len(st.Pts) == 0 || !st.bounds.Intersects(area) {
 			continue
@@ -94,7 +94,7 @@ func (a *app) export() {
 		strokes[i] = copyStroke(st)
 	}
 	area, ppw := exportArea(strokes)
-	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, name: "nanopaper"}}, false)
+	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, paper: a.doc.Paper, name: "nanopaper"}}, false)
 }
 
 // exportScreen exports what the canvas shows, at the display's pixels.
@@ -290,7 +290,7 @@ func writeJob(j exportJob, path string) error {
 
 // drawJob draws j into w as a PNG.
 func drawJob(j exportJob, w io.Writer) error {
-	img, err := renderArea(j.strokes, j.area, j.ppw)
+	img, err := renderArea(j.strokes, j.area, j.ppw, j.paper)
 	if err != nil {
 		return err
 	}
@@ -315,12 +315,12 @@ func exportArea(strokes []*Stroke) (Rect, float32) {
 // renderStrokes draws strokes on the paper, cropped to them.
 func renderStrokes(strokes []*Stroke) (*image.RGBA, error) {
 	area, ppw := exportArea(strokes)
-	return renderArea(strokes, area, ppw)
+	return renderArea(strokes, area, ppw, PaperSketch)
 }
 
 // renderArea draws strokes on the paper: area of the world, at ppw pixels
 // a unit, offscreen.
-func renderArea(strokes []*Stroke, area Rect, ppw float32) (*image.RGBA, error) {
+func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper) (*image.RGBA, error) {
 	w := int(math.Ceil(float64((area.X1 - area.X0) * ppw)))
 	h := int(math.Ceil(float64((area.Y1 - area.Y0) * ppw)))
 	if w <= 0 || h <= 0 {
@@ -328,18 +328,13 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32) (*image.RGBA, error) 
 	}
 	comp := render.Composition{
 		Width: w, Height: h, FPS: 30, Frames: 1, Scale: 1,
-		Background: paperColor,
+		Background: paper.color(),
 		View: func(render.Frame) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 				// One DIP a pixel (Scale 1).
 				ox, oy := -area.X0*ppw, -area.Y0*ppw
-				if p.Accelerated() {
-					vals := paperShader.NewValues()
-					vals.Float(paperZoom, ppw).Float(paperUnitPx, p.Scale()).
-						Vec2(paperOffset, ox, oy).Color(paperPaper, paperColor)
-					paperShader.Draw(p, r, shader.Options{Values: vals})
-				}
-				t := target{zoom: ppw, ox: r.X + ox, oy: r.Y + oy, unitPx: p.Scale(), clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}}
+				paper.draw(p, r, ox, oy, ppw)
+				t := target{zoom: ppw, ox: r.X + ox, oy: r.Y + oy, unitPx: p.Scale(), clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}, paper: paper}
 				var b batch
 				for _, st := range strokes {
 					b.add(p, st, t)

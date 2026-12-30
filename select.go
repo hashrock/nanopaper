@@ -280,6 +280,7 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 			oy:     r.Y + v.TY + v.Zoom*a.sel.ty,
 			unitPx: p.Scale(),
 			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
+			paper:  a.doc.Paper,
 		}
 		a.live.reset()
 		for _, i := range a.sel.idx {

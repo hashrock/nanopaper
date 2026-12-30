@@ -454,6 +454,8 @@ type Document struct {
 	Boards  []Board
 	// Layers, bottom to top; none set is one (layerList).
 	Layers []Layer
+	// Paper is what it is drawn on (paper.go).
+	Paper Paper
 	// order is the strokes shown as they draw, at orderVer (ordered).
 	order    []*Stroke
 	orderVer int

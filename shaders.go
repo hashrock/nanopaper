@@ -39,6 +39,8 @@ const strokeSrc = `package main
 // target unit.
 var Zoom float
 var UnitPx float
+// Tooth is how much of the paper's grain a pencil catches on, of 1.
+var Tooth float
 
 ` + grainCode + `
 // deposit is how much graphite a pencil pressing at pr leaves where the
@@ -76,7 +78,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 	g := 0.5
 	if kind < 0.5 {
-		g = grain(world)
+		g = mix(0.5, grain(world), Tooth)
 	}
 
 	ab := b - a

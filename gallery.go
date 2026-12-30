@@ -42,7 +42,10 @@ func (a *app) loadDrawing(id string) {
 		a.saver.Compact(slices.Clone(d.Strokes), d.Boards, d.Layers)
 	}
 	a.current = id
-	a.docName.Set(a.lib.meta(id).Name)
+	m := a.lib.meta(id)
+	a.docName.Set(m.Name)
+	d.Paper = m.Paper.valid()
+	a.paper.Set(int(d.Paper))
 	a.pageCount.Set(len(d.Boards))
 	ls := d.layerList()
 	a.layer.Set(ls[len(ls)-1].ID)
@@ -94,7 +97,7 @@ func (a *app) thumbnail(id string) {
 	for i, st := range shown {
 		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Pts: st.Pts}
 	}
-	dir := a.lib.path(id)
+	dir, paper := a.lib.path(id), a.doc.Paper
 	ctx := a.uictx
 	a.thumbing.Add(1)
 	draw := func() {
@@ -102,7 +105,7 @@ func (a *app) thumbnail(id string) {
 		for _, st := range strokes {
 			st.build()
 		}
-		writeThumb(dir, strokes)
+		writeThumb(dir, strokes, paper)
 		if ctx != nil {
 			ctx.Post(a.listDrawings)
 		}

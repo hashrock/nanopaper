@@ -13,7 +13,7 @@ func TestPencilSmooth(t *testing.T) {
 		st := &Stroke{Brush: b, Size: 6, Color: [3]float32{0, 0, 0}, Flow: 1.1, Pts: []Point{{0, 0, 0.5}, {80, 0, 0.5}}}
 		st.build()
 		j := jobForTest([]*Stroke{st}, 8)
-		img, err := renderArea(j.strokes, j.area, j.ppw)
+		img, err := renderArea(j.strokes, j.area, j.ppw, PaperSketch)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +57,7 @@ func TestPencilFaint(t *testing.T) {
 		st := &Stroke{Brush: b, Size: 6, Color: [3]float32{0, 0, 0}, Flow: 1.1, Pts: []Point{{0, 0, pr}, {80, 0, pr}}}
 		st.build()
 		j := jobForTest([]*Stroke{st}, 2)
-		img, err := renderArea(j.strokes, j.area, j.ppw)
+		img, err := renderArea(j.strokes, j.area, j.ppw, PaperSketch)
 		if err != nil {
 			t.Fatal(err)
 		}

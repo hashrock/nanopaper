@@ -54,7 +54,7 @@ func (d *Document) pageOf(s *Stroke) int {
 // all the layers, those hidden too, that they stay in register. It returns nil
 // for none.
 func (a *app) liftArt(i int) *pageArt {
-	art := &pageArt{doc: &Document{Layers: a.doc.Layers}}
+	art := &pageArt{doc: &Document{Layers: a.doc.Layers, Paper: a.doc.Paper}}
 	for n, st := range a.doc.Strokes {
 		if st.deleted {
 			continue

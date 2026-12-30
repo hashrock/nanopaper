@@ -168,7 +168,7 @@ func (a *app) makeGesture(p *ui.Painter, r ui.Rect, key gestureKey) {
 	v := View{TX: ox, TY: oy, Zoom: g.zoom}
 	g.cv.Draw(p, func(cp *ui.Painter) {
 		all := ui.Rect{W: float32(n), H: float32(n)}
-		cp.Fill(all, paperColor, 0)
+		cp.Fill(all, a.doc.Paper.color(), 0)
 		turned := c.turned
 		c.turned = false
 		defer func() { c.turned = turned }()

@@ -766,6 +766,54 @@ func (msgs Messages) PagePreview() string {
 	return Catalog.Format(msgs.locale, "pagePreview", nil)
 }
 
+// Paper says "Paper"
+// in the language the app shows.
+func Paper() string {
+	return Catalog.Say("paper", nil)
+}
+
+// Paper says "Paper"
+// in the language of msgs.
+func (msgs Messages) Paper() string {
+	return Catalog.Format(msgs.locale, "paper", nil)
+}
+
+// PaperLabel says "Paper of this drawing"
+// in the language the app shows.
+func PaperLabel() string {
+	return Catalog.Say("paperLabel", nil)
+}
+
+// PaperLabel says "Paper of this drawing"
+// in the language of msgs.
+func (msgs Messages) PaperLabel() string {
+	return Catalog.Format(msgs.locale, "paperLabel", nil)
+}
+
+// PaperSketch says "Drawing paper"
+// in the language the app shows.
+func PaperSketch() string {
+	return Catalog.Say("paperSketch", nil)
+}
+
+// PaperSketch says "Drawing paper"
+// in the language of msgs.
+func (msgs Messages) PaperSketch() string {
+	return Catalog.Format(msgs.locale, "paperSketch", nil)
+}
+
+// PaperFlyer says "Back of a flyer"
+// in the language the app shows.
+func PaperFlyer() string {
+	return Catalog.Say("paperFlyer", nil)
+}
+
+// PaperFlyer says "Back of a flyer"
+// in the language of msgs.
+func (msgs Messages) PaperFlyer() string {
+	return Catalog.Format(msgs.locale, "paperFlyer", nil)
+}
+
 // PenCurve says "Pen pressure curve"
 // in the language the app shows.
 func PenCurve() string {
