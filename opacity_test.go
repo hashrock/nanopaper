@@ -117,7 +117,7 @@ func TestExportInParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := renderPart([]*Stroke{st}, area, 42, PaperSketch, nil, 0, 0, 2142, 420)
+	want, err := renderPart([]*Stroke{st}, area, 42, PaperSketch, BackPaper, nil, 0, 0, 2142, 420)
 	if err != nil {
 		t.Fatal(err)
 	}

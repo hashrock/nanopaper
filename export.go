@@ -40,6 +40,24 @@ const (
 // exportSizes are the longest sides of pages, in pixels, Settings offers.
 var exportSizes = []int{1024, 2048, 4096}
 
+// Backdrop is what an export has behind the strokes.
+type Backdrop int
+
+const (
+	// BackPaper is the paper as the canvas shows it.
+	BackPaper Backdrop = 0
+	// BackPlain is the paper's color alone.
+	BackPlain Backdrop = 1
+	// BackClear is nothing: a transparent PNG.
+	BackClear Backdrop = 2
+
+	backdropCount = 3
+)
+
+func backdropNames() []string {
+	return []string{locales.BackPaper(), locales.BackPlain(), locales.BackClear()}
+}
+
 // exportJob is a picture to export: area of the world at ppw pixels a
 // unit, with the strokes it shows, copied to draw away from the drawing.
 type exportJob struct {
@@ -47,6 +65,7 @@ type exportJob struct {
 	ppw     float32
 	strokes []*Stroke
 	paper   Paper
+	back    Backdrop
 	layers  []Layer // those the strokes are on
 	name    string  // the file's name, without .png
 }
@@ -56,7 +75,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 	if long := max(area.X1-area.X0, area.Y1-area.Y0) * ppw; long > exportMax {
 		ppw *= exportMax / long
 	}
-	j := exportJob{area: area, ppw: ppw, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), name: name}
+	j := exportJob{area: area, ppw: ppw, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), back: Backdrop(a.exportBack.Peek()), name: name}
 	for _, st := range a.doc.ordered() {
 		if len(st.Pts) == 0 || !st.bounds.Intersects(area) {
 			continue
@@ -97,7 +116,7 @@ func (a *app) export() {
 		strokes[i] = copyStroke(st)
 	}
 	area, ppw := exportArea(strokes)
-	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), name: "nanopaper"}}, false)
+	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), back: Backdrop(a.exportBack.Peek()), name: "nanopaper"}}, false)
 }
 
 // exportScreen exports what the canvas shows, at the display's pixels.
@@ -293,7 +312,7 @@ func writeJob(j exportJob, path string) error {
 
 // drawJob draws j into w as a PNG.
 func drawJob(j exportJob, w io.Writer) error {
-	img, err := renderArea(j.strokes, j.area, j.ppw, j.paper, j.layers...)
+	img, err := renderOn(j.strokes, j.area, j.ppw, j.paper, j.back, j.layers)
 	if err != nil {
 		return err
 	}
@@ -324,6 +343,12 @@ func renderStrokes(strokes []*Stroke) (*image.RGBA, error) {
 // renderArea draws strokes on the paper: area of the world, at ppw pixels
 // a unit, offscreen. layers are those the strokes are on.
 func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers ...Layer) (*image.RGBA, error) {
+	return renderOn(strokes, area, ppw, paper, BackPaper, layers)
+}
+
+// renderOn is renderArea with back behind the strokes, which look as they
+// do on the paper.
+func renderOn(strokes []*Stroke, area Rect, ppw float32, paper Paper, back Backdrop, layers []Layer) (*image.RGBA, error) {
 	w := int(math.Ceil(float64((area.X1 - area.X0) * ppw)))
 	h := int(math.Ceil(float64((area.Y1 - area.Y0) * ppw)))
 	if w <= 0 || h <= 0 {
@@ -336,7 +361,7 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers .
 		for y := 0; y < h; y += exportCell {
 			for x := 0; x < w; x += exportCell {
 				cw, ch := min(exportCell, w-x), min(exportCell, h-y)
-				img, err := renderPart(strokes, area, ppw, paper, layers, x, y, cw, ch)
+				img, err := renderPart(strokes, area, ppw, paper, back, layers, x, y, cw, ch)
 				if err != nil {
 					return nil, err
 				}
@@ -346,7 +371,7 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers .
 		}
 		return out, nil
 	}
-	return renderPart(strokes, area, ppw, paper, layers, 0, 0, w, h)
+	return renderPart(strokes, area, ppw, paper, back, layers, 0, 0, w, h)
 }
 
 // exportCell is the most pixels a side of a picture with anything faded is
@@ -354,15 +379,19 @@ func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers .
 const exportCell = 2048
 
 // renderPart is the w by h pixels at (x, y) of what renderArea draws.
-func renderPart(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers []Layer, x, y, w, h int) (*image.RGBA, error) {
+func renderPart(strokes []*Stroke, area Rect, ppw float32, paper Paper, back Backdrop, layers []Layer, x, y, w, h int) (*image.RGBA, error) {
 	comp := render.Composition{
 		Width: w, Height: h, FPS: 30, Frames: 1, Scale: 1,
-		Background: paper.color(),
+		Background: paper.color(), Transparent: back == BackClear,
 		View: func(render.Frame) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 				// One DIP a pixel (Scale 1).
 				ox, oy := -area.X0*ppw-float32(x), -area.Y0*ppw-float32(y)
-				paper.draw(p, r, ox, oy, ppw)
+				if back == BackPaper {
+					// Not draw: offscreen, MyGo's Accelerated is false on
+					// a GPU too.
+					paper.fill(p, r, ox, oy, ppw)
+				}
 				t := target{zoom: ppw, ox: r.X + ox, oy: r.Y + oy, unitPx: p.Scale(), clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}, paper: paper}
 				var e easel
 				e.plan(p, strokes, layers, t, 0, nil).show(p)

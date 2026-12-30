@@ -91,6 +91,7 @@ type app struct {
 	// Settings of exports: the longest side of a page (an index of
 	// exportSizes) and where the next page goes (of pageFlows).
 	exportSize *ui.Signal[int]
+	exportBack *ui.Signal[int] // a Backdrop
 	pageFlow   *ui.Signal[int]
 	// pagePreview shows the next page's preview while the pages are edited.
 	pagePreview *ui.Signal[bool]
@@ -250,6 +251,7 @@ func newApp() *app {
 		penCurve:     ui.NewSignal(curveStandard),
 		curve:        newCurveEdit(),
 		exportSize:   ui.NewSignal(1),
+		exportBack:   ui.NewSignal(int(BackPaper)),
 		pageFlow:     ui.NewSignal(0),
 		pagePreview:  ui.NewSignal(true),
 		moveArt:      ui.NewSignal(false),
