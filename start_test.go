@@ -6,7 +6,7 @@ import "testing"
 // holds as its second sample comes and it goes from a dot to a line, rather
 // than flashing dark and fading.
 func TestStartSteady(t *testing.T) {
-	for _, b := range []Brush{BrushPencil, BrushPencilSmooth, BrushInk} {
+	for _, b := range []Brush{BrushPencil, BrushPencilSmooth, BrushPencilFaint, BrushPencilSmoothFaint, BrushInk} {
 		st := &Stroke{Brush: b, Size: 3, Flow: 1.1}
 		if b == BrushInk {
 			st.Flow = 8

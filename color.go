@@ -21,7 +21,7 @@ var palette = [][3]uint8{
 // colorOf returns the palette's color i, as a stroke's, for the brush b.
 func colorOf(i int, b Brush) [3]float32 {
 	if i <= 0 || i >= len(palette) {
-		if b == BrushPencil || b == BrushPencilSmooth {
+		if is, _, _ := b.pencil(); is {
 			return [3]float32{0.13, 0.13, 0.15}
 		}
 		return [3]float32{0.05, 0.05, 0.08}

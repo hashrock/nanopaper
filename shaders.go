@@ -30,7 +30,7 @@ import "github.com/egoist/mygo/ui/shader"
 //	10-12 r g b         color, not premultiplied
 //	13    flow          density multiplier
 //	14    kind          0 pencil, 1 ink, 2 pencil without the grain
-//	15    unused
+//	15    faint         1 for a pencil that goes faint (deposit)
 var strokeShader = shader.MustCompile(strokeSrc)
 
 const strokeSrc = `package main
@@ -45,11 +45,14 @@ var UnitPx float
 // paper is g high: the peaks take it first and the valleys more as the
 // pressure grows, but even the hardest press leaves the deepest of them
 // lighter, so the tooth always shows. A little reaches everywhere, so
-// layers slowly fill it.
-func deposit(g float, pr float) float {
+// layers slowly fill it. A faint one goes on to next to nothing below half
+// the pressure; above it the two are the same.
+func deposit(g float, pr float, faint float) float {
 	th := 0.62 - 0.4*pr
 	floor := 0.15 + 0.3*pr*pr
-	return mix(floor, 1.0, smoothstep(th-0.35, th+0.35, g)) * (0.35 + 0.65*pr)
+	tone := 0.35 + 0.65*pr
+	tone = mix(tone, mix(0.03, tone, smoothstep(0.0, 0.5, pr)), faint)
+	return mix(floor, 1.0, smoothstep(th-0.35, th+0.35, g)) * tone
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -64,6 +67,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	col := vec3(instanceData(10), instanceData(11), instanceData(12))
 	flow := instanceData(13)
 	kind := instanceData(14)
+	faint := instanceData(15)
 
 	rmax := max(r0, r1)
 	rmin := max(min(r0, r1), 0.0001)
@@ -85,7 +89,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		k := 1.0 - smoothstep(1.0-soft, 1.0, x)
 		dep := 1.0
 		if kind < 0.5 || kind > 1.5 {
-			dep = deposit(g, p0)
+			dep = deposit(g, p0, faint)
 		}
 		I = 2.0 * k * dep
 	} else {
@@ -120,7 +124,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			if kind < 0.5 || kind > 1.5 {
 				// A pencil; without the grain, its height is the mean.
 				pr := mix(p0, p1, t)
-				dep = deposit(g, pr)
+				dep = deposit(g, pr, faint)
 				// Rounder pencil body: a little lighter toward its edge.
 				k *= 1.0 - 0.08*x*x
 			}

@@ -660,12 +660,12 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 // newStroke is a stroke of the pen or the pencil chosen, the pencil for the
 // other tools, with no samples.
 func (a *app) newStroke() *Stroke {
-	st := &Stroke{Size: float32(a.size.Peek()), Flow: 1.1}
+	st := &Stroke{Brush: BrushPencilFaint, Size: float32(a.size.Peek()), Flow: 1.1}
 	switch {
 	case Tool(a.tool.Peek()) == ToolInk:
 		st.Brush, st.Flow = BrushInk, 8
 	case a.pencilSmooth.Peek() == 1:
-		st.Brush = BrushPencilSmooth
+		st.Brush = BrushPencilSmoothFaint
 	}
 	st.Color = colorOf(a.color.Peek(), st.Brush)
 	return st

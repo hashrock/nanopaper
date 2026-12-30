@@ -15,7 +15,29 @@ const (
 	BrushPencilSmooth Brush = 2
 	// BrushFill is a shape filled (fill.go): its samples are its corners.
 	BrushFill Brush = 3
+	// BrushPencilFaint and BrushPencilSmoothFaint are the two pencils as
+	// they draw now, down to next to nothing at the lightest touch. Those
+	// above stop at about a quarter dark, and are kept for the strokes drawn
+	// with them.
+	BrushPencilFaint       Brush = 4
+	BrushPencilSmoothFaint Brush = 5
 )
+
+// pencil reports whether b is a pencil, and whether it is one without the
+// grain and one that goes faint.
+func (b Brush) pencil() (is, smooth, faint bool) {
+	switch b {
+	case BrushPencil:
+		return true, false, false
+	case BrushPencilSmooth:
+		return true, true, false
+	case BrushPencilFaint:
+		return true, false, true
+	case BrushPencilSmoothFaint:
+		return true, true, true
+	}
+	return false, false, false
+}
 
 // Point is an input sample in world coordinates.
 type Point struct {

@@ -139,7 +139,13 @@ func (b *batch) addSegs(s *Stroke, segs []float32, t target) {
 	b.rects = slices.Grow(b.rects, n)
 	b.data = slices.Grow(b.data, n*stride)
 	inv := 1 / t.unitPx
-	brush := float32(s.Brush)
+	kind, faint := float32(s.Brush), float32(0)
+	if is, smooth, f := s.Brush.pencil(); is && f {
+		kind, faint = float32(BrushPencil), 1
+		if smooth {
+			kind = float32(BrushPencilSmooth)
+		}
+	}
 	tol := 0.25 / px
 	for i := 0; i+8 <= len(segs); {
 		g := segs[i : i+8]
@@ -175,7 +181,7 @@ func (b *batch) addSegs(s *Stroke, segs []float32, t target) {
 		d[4], d[5], d[6], d[7] = r0, r1, p0, p1
 		d[8], d[9] = wx, wy
 		d[10], d[11], d[12] = s.Color[0], s.Color[1], s.Color[2]
-		d[13], d[14], d[15] = flow, brush, 0
+		d[13], d[14], d[15] = flow, kind, faint
 	}
 }
 
