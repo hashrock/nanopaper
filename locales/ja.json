@@ -67,6 +67,7 @@
   "apply": "適用",
   "curveSoft": "やわらかい",
   "curveStandard": "標準",
+  "curveLinear": "リニア",
   "curveHard": "かたい",
   "tryPen": "試し描き",
   "clearPad": "消す",

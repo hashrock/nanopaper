@@ -133,6 +133,7 @@
   "apply": "Apply",
   "curveSoft": "Soft",
   "curveStandard": "Standard",
+  "curveLinear": "Linear",
   "curveHard": "Firm",
   "tryPen": "Try the pen",
   "clearPad": "Clear",

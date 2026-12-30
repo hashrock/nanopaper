@@ -12,12 +12,13 @@ import (
 )
 
 // TestPenCurve: every curve that can be made passes through its points,
-// never falls and stays between them; the standard one changes nothing.
+// never falls and stays between them; the linear one changes nothing, and
+// the standard is a little softer.
 func TestPenCurve(t *testing.T) {
 	for i := range 101 {
 		p := float32(i) / 100
-		if y := curveStandard.at(p); abs32(y-p) > 1e-5 {
-			t.Fatalf("the standard curve makes %v of %v", y, p)
+		if y := curveLinear.at(p); abs32(y-p) > 1e-5 {
+			t.Fatalf("the linear curve makes %v of %v", y, p)
 		}
 	}
 	check := func(c penCurve) {
@@ -39,7 +40,7 @@ func TestPenCurve(t *testing.T) {
 			last = y
 		}
 	}
-	for _, c := range []penCurve{curveSoft, curveStandard, curveHard} {
+	for _, c := range []penCurve{curveSoft, curveStandard, curveLinear, curveHard} {
 		check(c)
 		for i := range c {
 			for x := float32(-0.2); x < 1.3; x += 0.1 {
@@ -51,8 +52,8 @@ func TestPenCurve(t *testing.T) {
 			}
 		}
 	}
-	if soft, hard := curveSoft.at(0.4), curveHard.at(0.4); !(soft > 0.45 && hard < 0.35) {
-		t.Errorf("at 0.4 the soft is %v, the hard %v", soft, hard)
+	if soft, std, hard := curveSoft.at(0.4), curveStandard.at(0.4), curveHard.at(0.4); !(soft > std+0.05 && std > 0.45 && hard < 0.35) {
+		t.Errorf("at 0.4 the soft is %v, the standard %v, the hard %v", soft, std, hard)
 	}
 }
 
@@ -81,7 +82,7 @@ func TestCurveDrag(t *testing.T) {
 	a.dataDir = t.TempDir()
 	tt := curveApp(t, a)
 	g := a.curve.graph.Bounds()
-	drag(tt, plotAt(g, curvePt{0.5, 0.5}), plotAt(g, curvePt{0.4, 0.6}), plotAt(g, curvePt{0.3, 0.7}))
+	drag(tt, plotAt(g, curveStandard[1]), plotAt(g, curvePt{0.4, 0.6}), plotAt(g, curvePt{0.3, 0.7}))
 	c := a.curve.draft.Peek()
 	if abs32(c[1].X-0.3) > 0.01 || abs32(c[1].Y-0.7) > 0.01 || c[0] != curveStandard[0] || c[2] != curveStandard[2] {
 		t.Fatalf("dragged to (0.3, 0.7): %v", c)
@@ -131,7 +132,7 @@ func TestCurveDrag(t *testing.T) {
 	}
 
 	// A finger drags it too.
-	a.setDraft(curveStandard)
+	a.setDraft(curveLinear)
 	tt.FingerDown(plotAt(g, curvePt{0.5, 0.5}))
 	tt.FingerMove(plotAt(g, curvePt{0.5, 0.6}))
 	tt.FingerMove(plotAt(g, curvePt{0.5, 0.8}))
@@ -157,6 +158,13 @@ func TestCurveDrag(t *testing.T) {
 		t.Error("the standard does not put the curve back")
 	}
 
+	// The linear one is a choice, saved as such.
+	a.setDraft(curveLinear)
+	apply(locales.Apply())
+	if st := loadSettings(a.dataDir); st.PenCurve == nil || *st.PenCurve != curveLinear {
+		t.Errorf("the linear curve saved as %v", st.PenCurve)
+	}
+
 	a.applySettings(settings{PenCurve: &penCurve{{0.9, 0}, {0.1, 5}, {0, 0}}})
 	if a.penCurve.Peek() != curveStandard {
 		t.Error("a broken curve is taken")
@@ -171,15 +179,20 @@ func TestCurveShapesPen(t *testing.T) {
 
 	a, tt := padApp(t)
 	pen(a, tt, p, q)
-	if v := last(a); v != 0.3 {
+	if v := last(a); abs32(v-curveStandard.at(0.3)) > 1e-4 {
 		t.Fatalf("the standard curve: %v", v)
+	}
+	a.penCurve.Set(curveLinear)
+	pen(a, tt, p, q)
+	if v := last(a); v != 0.3 {
+		t.Fatalf("the linear curve: %v", v)
 	}
 	a.penCurve.Set(curveSoft)
 	pen(a, tt, p, q)
 	if v := last(a); abs32(v-0.6) > 1e-4 {
 		t.Errorf("the pencil at 0.3: %v, want 0.6", v)
 	}
-	if v := a.doc.Strokes[0].Pts[0].Pressure; v != 0.3 {
+	if v := a.doc.Strokes[1].Pts[0].Pressure; v != 0.3 {
 		t.Errorf("the stroke before is now %v", v)
 	}
 
@@ -243,7 +256,7 @@ func TestCurveShot(t *testing.T) {
 		tag  string
 	}{{"ja", 900, 700, "ja"}, {"en", 900, 700, "en"}, {"small", 480, 360, "ja"}} {
 		a := newApp()
-		a.penCurve.Set(curveSoft)
+		a.penCurve.Set(curveStandard)
 		tt := ui.NewTester(a.layout, sh.w, sh.h)
 		tt.SetLocale(sh.tag)
 		tt.SetScale(2)

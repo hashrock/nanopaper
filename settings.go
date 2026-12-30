@@ -37,7 +37,7 @@ type settings struct {
 	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// Color is the palette's color drawn with (color.go).
 	Color int `json:"color,omitempty"`
-	// PenCurve shapes the pen's pressure (pencurve.go), none for as it is.
+	// PenCurve shapes the pen's pressure (pencurve.go), none for the standard.
 	PenCurve *penCurve `json:"penCurve,omitempty"`
 	// Current is the drawing open (library.go).
 	Current string `json:"current,omitempty"`

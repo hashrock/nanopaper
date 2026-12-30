@@ -838,6 +838,18 @@ func (msgs Messages) CurveStandard() string {
 	return Catalog.Format(msgs.locale, "curveStandard", nil)
 }
 
+// CurveLinear says "Linear"
+// in the language the app shows.
+func CurveLinear() string {
+	return Catalog.Say("curveLinear", nil)
+}
+
+// CurveLinear says "Linear"
+// in the language of msgs.
+func (msgs Messages) CurveLinear() string {
+	return Catalog.Format(msgs.locale, "curveLinear", nil)
+}
+
 // CurveHard says "Firm"
 // in the language the app shows.
 func CurveHard() string {

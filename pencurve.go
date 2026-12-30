@@ -28,8 +28,11 @@ type penCurve [3]curvePt
 const curveGap = 0.05
 
 var (
-	curveSoft     = penCurve{{0, 0}, {0.3, 0.6}, {0.85, 1}}
-	curveStandard = penCurve{{0, 0}, {0.5, 0.5}, {1, 1}}
+	curveSoft = penCurve{{0, 0}, {0.3, 0.6}, {0.85, 1}}
+	// curveStandard is the one with no setting, a little soft; curveLinear
+	// leaves the pressure as it is.
+	curveStandard = penCurve{{0, 0}, {0.45, 0.55}, {1, 1}}
+	curveLinear   = penCurve{{0, 0}, {0.5, 0.5}, {1, 1}}
 	curveHard     = penCurve{{0.05, 0}, {0.65, 0.35}, {1, 1}}
 )
 
@@ -194,8 +197,8 @@ func (a *app) curveDialog() {
 						for _, c := range []struct {
 							curve penCurve
 							name  string
-						}{{curveSoft, locales.CurveSoft()}, {curveStandard, locales.CurveStandard()}, {curveHard, locales.CurveHard()}} {
-							ui.Button(c.name).Style(s.Grow(1), s.Padding(0, 6), s.Height(presetHeight),
+						}{{curveSoft, locales.CurveSoft()}, {curveStandard, locales.CurveStandard()}, {curveLinear, locales.CurveLinear()}, {curveHard, locales.CurveHard()}} {
+							ui.Button(c.name).Style(s.Grow(1), s.Padding(0, 6), s.FontSize(13), s.Height(presetHeight),
 								s.Checked(s.Background(s.RGB(228, 228, 226)), s.TextColor(ink))).
 								Checked(func() bool { return e.draft.Get() == c.curve }).
 								OnClick(func() { e.sel.Set(-1); a.setDraft(c.curve) })
