@@ -82,9 +82,32 @@ func TestCurveDrag(t *testing.T) {
 	tt := curveApp(t, a)
 	g := a.curve.graph.Bounds()
 	drag(tt, plotAt(g, curvePt{0.5, 0.5}), plotAt(g, curvePt{0.4, 0.6}), plotAt(g, curvePt{0.3, 0.7}))
-	c := a.penCurve.Peek()
+	c := a.curve.draft.Peek()
 	if abs32(c[1].X-0.3) > 0.01 || abs32(c[1].Y-0.7) > 0.01 || c[0] != curveStandard[0] || c[2] != curveStandard[2] {
 		t.Fatalf("dragged to (0.3, 0.7): %v", c)
+	}
+	if a.penCurve.Peek() != curveStandard || loadSettings(a.dataDir).PenCurve != nil {
+		t.Fatal("the curve changes before it is applied")
+	}
+	apply := func(button string) {
+		t.Helper()
+		if err := tt.Click(button); err != nil {
+			t.Fatal(err)
+		}
+		for range 40 {
+			tt.Frame()
+		}
+		if a.curve.open.Peek() {
+			t.Fatalf("%s does not close the dialog", button)
+		}
+		a.openCurve()
+		for range 40 {
+			tt.Frame()
+		}
+	}
+	apply(locales.Apply())
+	if a.penCurve.Peek() != c || a.curve.draft.Peek() != c {
+		t.Fatalf("applied %v, opened again with %v, want %v", a.penCurve.Peek(), a.curve.draft.Peek(), c)
 	}
 	if st := loadSettings(a.dataDir); st.PenCurve == nil || *st.PenCurve != c {
 		t.Fatalf("saved %v, want %v", st.PenCurve, c)
@@ -97,30 +120,39 @@ func TestCurveDrag(t *testing.T) {
 
 	// The end cannot pass the middle, nor go under it.
 	drag(tt, plotAt(g, curvePt{1, 1}), plotAt(g, curvePt{0.5, 0.5}), plotAt(g, curvePt{0, 0}))
-	if e := a.penCurve.Peek(); !e.valid() || abs32(e[2].X-e[1].X-curveGap) > 0.01 || e[2].Y != e[1].Y {
+	if e := a.curve.draft.Peek(); !e.valid() || abs32(e[2].X-e[1].X-curveGap) > 0.01 || e[2].Y != e[1].Y {
 		t.Errorf("the end dragged past the middle: %v", e)
 	}
 	// The arrows move the point last taken.
-	before := a.penCurve.Peek()
+	before := a.curve.draft.Peek()
 	tt.Key(0, ui.KeyRight)
-	if e := a.penCurve.Peek(); abs32(e[2].X-before[2].X-0.02) > 1e-4 {
+	if e := a.curve.draft.Peek(); abs32(e[2].X-before[2].X-0.02) > 1e-4 {
 		t.Errorf("the right arrow: %v from %v", e, before)
 	}
 
 	// A finger drags it too.
-	a.setCurve(curveStandard, true)
+	a.setDraft(curveStandard)
 	tt.FingerDown(plotAt(g, curvePt{0.5, 0.5}))
 	tt.FingerMove(plotAt(g, curvePt{0.5, 0.6}))
 	tt.FingerMove(plotAt(g, curvePt{0.5, 0.8}))
 	tt.FingerUp(plotAt(g, curvePt{0.5, 0.8}))
 	tt.Frame()
-	if e := a.penCurve.Peek(); abs32(e[1].Y-0.8) > 0.01 {
+	if e := a.curve.draft.Peek(); abs32(e[1].Y-0.8) > 0.01 {
 		t.Errorf("a finger drags the middle to 0.8: %v", e)
 	}
 
 	if err := tt.Click(locales.CurveStandard()); err != nil {
 		t.Fatal(err)
 	}
+	// Canceled, it stays as applied.
+	apply(locales.Cancel())
+	if a.penCurve.Peek() != c || a.curve.draft.Peek() != c {
+		t.Fatalf("canceled: %v, opened again with %v, want %v", a.penCurve.Peek(), a.curve.draft.Peek(), c)
+	}
+	if err := tt.Click(locales.CurveStandard()); err != nil {
+		t.Fatal(err)
+	}
+	apply(locales.Apply())
 	if a.penCurve.Peek() != curveStandard || loadSettings(a.dataDir).PenCurve != nil {
 		t.Error("the standard does not put the curve back")
 	}
@@ -142,7 +174,7 @@ func TestCurveShapesPen(t *testing.T) {
 	if v := last(a); v != 0.3 {
 		t.Fatalf("the standard curve: %v", v)
 	}
-	a.setCurve(curveSoft, true)
+	a.penCurve.Set(curveSoft)
 	pen(a, tt, p, q)
 	if v := last(a); abs32(v-0.6) > 1e-4 {
 		t.Errorf("the pencil at 0.3: %v, want 0.6", v)
@@ -152,7 +184,7 @@ func TestCurveShapesPen(t *testing.T) {
 	}
 
 	m := newApp() // a Mac
-	m.setCurve(curveSoft, true)
+	m.penCurve.Set(curveSoft)
 	tt = ui.NewTester(m.layout, 900, 600)
 	tt.Frame()
 	drag(tt, p, q)
@@ -217,6 +249,20 @@ func TestCurveShot(t *testing.T) {
 		tt.SetScale(2)
 		a.openCurve()
 		for range 40 {
+			tt.Frame()
+		}
+		if sh.name == "ja" { // a point taken, and strokes tried
+			a.curve.sel.Set(1)
+			for k := range 2 {
+				var ps padStroke
+				for i := range 30 {
+					ps.pts = append(ps.pts, Point{30 + float32(i)*7, 45 + float32(k)*45 - float32(i%15), float32(i) / 29})
+				}
+				a.curve.tried = append(a.curve.tried, ps)
+			}
+			a.curve.hasInk.Set(true)
+			a.repaintCurve()
+			tt.Frame()
 			tt.Frame()
 		}
 		f, err := os.Create(dir + "/" + sh.name + ".png")

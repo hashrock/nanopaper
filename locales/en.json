@@ -130,14 +130,12 @@
   "penCurve": "Pen pressure curve",
   "adjustMenu": "Adjust…",
   "adjustPenCurve": "Adjust the pen pressure curve",
-  "curveIn": "Pen pressure →",
-  "curveOut": "↑ Darkness and width",
+  "apply": "Apply",
   "curveSoft": "Soft",
   "curveStandard": "Standard",
   "curveHard": "Firm",
-  "tryPen": "Try it here",
+  "tryPen": "Try the pen",
   "clearPad": "Clear",
-  "curveNote": "Lines already drawn stay as they are.",
   "curvePoint": "Point {n}: pressure {x}% to {y}%",
   "@curvePoint": {
     "placeholders": {

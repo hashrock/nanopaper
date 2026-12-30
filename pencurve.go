@@ -97,6 +97,8 @@ func (c penCurve) at(p float32) float32 {
 // curveEdit is what the curve's dialog holds beside the curve.
 type curveEdit struct {
 	open *ui.Signal[bool]
+	// draft is the curve as the dialog shows it, the app's once applied.
+	draft *ui.Signal[penCurve]
 	// sel is the point chosen, which the arrow keys move; -1 for none.
 	sel *ui.Signal[int]
 	// grab is from the pointer to the point dragged.
@@ -120,13 +122,14 @@ type padStroke struct {
 }
 
 func newCurveEdit() curveEdit {
-	return curveEdit{open: ui.NewSignal(false), sel: ui.NewSignal(-1), hasInk: ui.NewSignal(false), raw: -1}
+	return curveEdit{open: ui.NewSignal(false), draft: ui.NewSignal(curveStandard), sel: ui.NewSignal(-1), hasInk: ui.NewSignal(false), raw: -1}
 }
 
 // openCurve opens the dialog, with nothing tried yet.
 func (a *app) openCurve() {
 	a.settingsOpen.Set(false)
 	e := &a.curve
+	e.draft.Set(a.penCurve.Peek())
 	e.sel.Set(-1)
 	e.dragging = false
 	a.clearPad()
@@ -148,19 +151,27 @@ func (a *app) repaintCurve() {
 	}
 }
 
-// setCurve draws with c, and keeps it unless it is still being dragged.
-func (a *app) setCurve(c penCurve, keep bool) {
-	a.penCurve.Set(c)
+// setDraft shows c in the dialog.
+func (a *app) setDraft(c penCurve) {
+	a.curve.draft.Set(c)
 	a.repaintCurve()
-	if keep && a.dataDir != "" {
+}
+
+// applyCurve draws with the curve the dialog shows, keeps it and closes it.
+// Closed any other way, the dialog leaves the curve as it was.
+func (a *app) applyCurve() {
+	a.penCurve.Set(a.curve.draft.Peek())
+	if a.dataDir != "" {
 		saveSettings(a.dataDir, a.settingsNow())
 	}
+	a.curve.open.Set(false)
 }
 
 const (
-	graphSize = 232
-	graphPad  = 14 // round the plot, that a point at its edge is whole
-	padHeight = 118
+	graphSize    = 232
+	graphPad     = 14 // round the plot, that a point at its edge is whole
+	presetHeight = 36
+	curveColGap  = 12
 	// grabNear is how near a point a press takes it: a finger's reach.
 	grabNear = 30
 )
@@ -170,52 +181,46 @@ func (a *app) curveDialog() {
 	e := &a.curve
 	a.dialog(e.open, func(panel ui.Element) {
 		panel.Label(locales.PenCurve()).Style(s.Width(s.Percent(92)), s.MaxWidth(560), s.MaxHeight(s.Percent(94)),
-			s.Padding(20), s.Gap(14), s.Radius(14))
-		ui.Row().Style(s.Align(s.Center)).Children(func() {
-			ui.Text(locales.PenCurve()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
-			ui.Spacer()
-			ui.Button(locales.Close()).OnClick(func() { e.open.Set(false) })
-		})
+			s.Padding(20), s.Gap(16), s.Radius(14))
+		ui.Text(locales.PenCurve()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-			ui.Box().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(18)).Children(func() {
-				ui.Column().Style(s.Gap(4), s.Width(graphSize)).Children(func() {
-					ui.Text(locales.CurveOut()).Style(s.TextColor(inkSoft), s.FontSize(12))
-					e.graph = ui.Box().Style(s.Width(graphSize), s.Height(graphSize), s.Radius(10), s.Cursor(s.CursorPointer)).
-						Focusable().Label(locales.PenCurve()).Value(a.curveValue).
-						Draw(a.paintCurve).OnPointer(a.curvePointer).OnKey(a.curveKey)
-					ui.Text(locales.CurveIn()).Style(s.TextColor(inkSoft), s.FontSize(12), s.TextAlign(s.End))
-				})
-				ui.Column().Style(s.Gap(10), s.Grow(1), s.Width(220)).Children(func() {
+			ui.Box().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(16)).Children(func() {
+				e.graph = ui.Box().Style(s.Width(graphSize), s.Height(graphSize), s.Radius(10), s.Cursor(s.CursorPointer)).
+					Focusable().Label(locales.PenCurve()).Value(a.curveValue).
+					Draw(a.paintCurve).OnPointer(a.curvePointer).OnKey(a.curveKey)
+				// The curves ready made, and paper as far down as the graph.
+				ui.Column().Style(s.Gap(curveColGap), s.Grow(1), s.Width(220)).Children(func() {
 					ui.Row().Style(s.Gap(6)).Children(func() {
 						for _, c := range []struct {
 							curve penCurve
 							name  string
 						}{{curveSoft, locales.CurveSoft()}, {curveStandard, locales.CurveStandard()}, {curveHard, locales.CurveHard()}} {
-							ui.Button(c.name).Style(s.Grow(1), s.Padding(0, 6), s.Height(36),
+							ui.Button(c.name).Style(s.Grow(1), s.Padding(0, 6), s.Height(presetHeight),
 								s.Checked(s.Background(s.RGB(228, 228, 226)), s.TextColor(ink))).
-								Checked(func() bool { return a.penCurve.Get() == c.curve }).
-								OnClick(func() { e.sel.Set(-1); a.setCurve(c.curve, true) })
+								Checked(func() bool { return e.draft.Get() == c.curve }).
+								OnClick(func() { e.sel.Set(-1); a.setDraft(c.curve) })
 						}
 					})
-					ui.Row().Style(s.Align(s.Center), s.Height(32)).Children(func() {
-						ui.Text(locales.TryPen()).Style(s.TextColor(inkSoft), s.FontSize(12))
-						ui.Spacer()
-						ui.Button(locales.ClearPad()).Style(s.FontSize(12), s.Height(30)).
-							Disabled(func() bool { return !e.hasInk.Get() }).OnClick(a.clearPad)
+					ui.Box().Style(s.Position(s.Relative)).Children(func() {
+						e.pad = ui.Box().Style(s.Width(s.Fill), s.Height(graphSize-presetHeight-curveColGap), s.Radius(10), s.Background(paperColor),
+							s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.1)), s.Cursor(s.CursorCrosshair)).
+							Label(locales.TryPen()).Draw(a.paintPad).OnPointer(a.padPointer)
+						iconButton(iconTrash, locales.ClearPad()).Style(s.Position(s.Absolute), s.Right(2), s.Bottom(2)).
+							Hidden(func() bool { return !e.hasInk.Get() }).OnClick(a.clearPad)
 					})
-					e.pad = ui.Box().Style(s.Height(padHeight), s.Radius(10), s.Background(paperColor),
-						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.1)), s.Cursor(s.CursorCrosshair)).
-						Label(locales.TryPen()).Draw(a.paintPad).OnPointer(a.padPointer)
-					ui.Text(locales.CurveNote()).Style(s.TextColor(inkSoft), s.FontSize(12))
 				})
 			})
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(locales.Cancel()).OnClick(func() { e.open.Set(false) })
+			ui.PrimaryButton(locales.Apply()).OnClick(a.applyCurve)
 		})
 	})
 }
 
 // curveValue says the point chosen, for a screen reader.
 func (a *app) curveValue() string {
-	c, i := a.penCurve.Get(), a.curve.sel.Get()
+	c, i := a.curve.draft.Get(), a.curve.sel.Get()
 	if i < 0 {
 		return ""
 	}
@@ -238,7 +243,7 @@ func (a *app) curvePointer(ev ui.PointerEvent) {
 	e := &a.curve
 	r := ui.Rect{W: graphSize, H: graphSize}
 	at := plotOf(r, ev.X, ev.Y)
-	c := a.penCurve.Peek()
+	c := a.curve.draft.Peek()
 	switch ev.Kind {
 	case ui.PointerPress:
 		if ev.Button != 0 {
@@ -254,7 +259,7 @@ func (a *app) curvePointer(ev ui.PointerEvent) {
 		e.dragging, e.grab = true, curvePt{}
 		if i < 0 {
 			i = 1
-			a.setCurve(c.moved(i, at.X, at.Y), false)
+			a.setDraft(c.moved(i, at.X, at.Y))
 		} else {
 			e.grab = curvePt{c[i].X - at.X, c[i].Y - at.Y}
 		}
@@ -262,13 +267,10 @@ func (a *app) curvePointer(ev ui.PointerEvent) {
 		e.graph.Repaint()
 	case ui.PointerMove:
 		if e.dragging && !a.letGoAway(ev) {
-			a.setCurve(c.moved(e.sel.Peek(), at.X+e.grab.X, at.Y+e.grab.Y), false)
+			a.setDraft(c.moved(e.sel.Peek(), at.X+e.grab.X, at.Y+e.grab.Y))
 		}
 	case ui.PointerRelease, ui.PointerCancel:
-		if e.dragging {
-			e.dragging = false
-			a.setCurve(c, true)
-		}
+		e.dragging = false
 	}
 }
 
@@ -298,14 +300,14 @@ func (a *app) curveKey(ev ui.KeyEvent) bool {
 		i = 1
 		e.sel.Set(i)
 	}
-	c := a.penCurve.Peek()
-	a.setCurve(c.moved(i, c[i].X+dx, c[i].Y+dy), true)
+	c := a.curve.draft.Peek()
+	a.setDraft(c.moved(i, c[i].X+dx, c[i].Y+dy))
 	return true
 }
 
 func (a *app) paintCurve(p *ui.Painter, r ui.Rect) {
 	p.Fill(r, s.RGB(247, 247, 245), 10)
-	c := a.penCurve.Peek()
+	c := a.curve.draft.Peek()
 	line := s.RGBA(0, 0, 0, 0.07)
 	for i := range 5 {
 		f := float32(i) / 4
@@ -389,7 +391,7 @@ func (a *app) padPointer(ev ui.PointerEvent) {
 // paintPad paints what was tried with the pen or the pencil chosen; before
 // that, faintly, a stroke pressed harder and harder, then let go.
 func (a *app) paintPad(p *ui.Painter, r ui.Rect) {
-	c := a.penCurve.Peek()
+	c := a.curve.draft.Peek()
 	strokes, faint := a.curve.tried, false
 	if len(strokes) == 0 {
 		const n = 40

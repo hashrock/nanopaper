@@ -802,28 +802,16 @@ func (msgs Messages) AdjustPenCurve() string {
 	return Catalog.Format(msgs.locale, "adjustPenCurve", nil)
 }
 
-// CurveIn says "Pen pressure →"
+// Apply says "Apply"
 // in the language the app shows.
-func CurveIn() string {
-	return Catalog.Say("curveIn", nil)
+func Apply() string {
+	return Catalog.Say("apply", nil)
 }
 
-// CurveIn says "Pen pressure →"
+// Apply says "Apply"
 // in the language of msgs.
-func (msgs Messages) CurveIn() string {
-	return Catalog.Format(msgs.locale, "curveIn", nil)
-}
-
-// CurveOut says "↑ Darkness and width"
-// in the language the app shows.
-func CurveOut() string {
-	return Catalog.Say("curveOut", nil)
-}
-
-// CurveOut says "↑ Darkness and width"
-// in the language of msgs.
-func (msgs Messages) CurveOut() string {
-	return Catalog.Format(msgs.locale, "curveOut", nil)
+func (msgs Messages) Apply() string {
+	return Catalog.Format(msgs.locale, "apply", nil)
 }
 
 // CurveSoft says "Soft"
@@ -862,13 +850,13 @@ func (msgs Messages) CurveHard() string {
 	return Catalog.Format(msgs.locale, "curveHard", nil)
 }
 
-// TryPen says "Try it here"
+// TryPen says "Try the pen"
 // in the language the app shows.
 func TryPen() string {
 	return Catalog.Say("tryPen", nil)
 }
 
-// TryPen says "Try it here"
+// TryPen says "Try the pen"
 // in the language of msgs.
 func (msgs Messages) TryPen() string {
 	return Catalog.Format(msgs.locale, "tryPen", nil)
@@ -884,18 +872,6 @@ func ClearPad() string {
 // in the language of msgs.
 func (msgs Messages) ClearPad() string {
 	return Catalog.Format(msgs.locale, "clearPad", nil)
-}
-
-// CurveNote says "Lines already drawn stay as they are."
-// in the language the app shows.
-func CurveNote() string {
-	return Catalog.Say("curveNote", nil)
-}
-
-// CurveNote says "Lines already drawn stay as they are."
-// in the language of msgs.
-func (msgs Messages) CurveNote() string {
-	return Catalog.Format(msgs.locale, "curveNote", nil)
 }
 
 // CurvePoint says "Point {n}: pressure {x}% to {y}%"
