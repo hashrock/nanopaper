@@ -29,9 +29,10 @@ const curveGap = 0.05
 
 var (
 	curveSoft = penCurve{{0, 0}, {0.3, 0.6}, {0.85, 1}}
-	// curveStandard is the one with no setting, a little soft; curveLinear
+	// curveStandard is the one with no setting, a little soft and never
+	// quite as faint as the pencil goes; curveLinear
 	// leaves the pressure as it is.
-	curveStandard = penCurve{{0, 0}, {0.45, 0.55}, {1, 1}}
+	curveStandard = penCurve{{0, 0.08}, {0.45, 0.55}, {1, 1}}
 	curveLinear   = penCurve{{0, 0}, {0.5, 0.5}, {1, 1}}
 	curveHard     = penCurve{{0.05, 0}, {0.65, 0.35}, {1, 1}}
 )

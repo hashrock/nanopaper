@@ -70,7 +70,7 @@ func TestPencilFaint(t *testing.T) {
 	}
 	for _, k := range [][2]Brush{{BrushPencil, BrushPencilFaint}, {BrushPencilSmooth, BrushPencilSmoothFaint}} {
 		last := -1.0
-		for _, pr := range []float32{0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1} {
+		for _, pr := range []float32{0, 0.05, 0.08, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1} {
 			was, now := dark(k[0], pr), dark(k[1], pr)
 			t.Logf("brush %d at %.2f: %.2f, was %.2f", k[1], pr, now, was)
 			if now < last-0.005 {
