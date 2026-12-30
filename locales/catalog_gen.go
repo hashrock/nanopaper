@@ -766,6 +766,150 @@ func (msgs Messages) PagePreview() string {
 	return Catalog.Format(msgs.locale, "pagePreview", nil)
 }
 
+// PenCurve says "Pen pressure curve"
+// in the language the app shows.
+func PenCurve() string {
+	return Catalog.Say("penCurve", nil)
+}
+
+// PenCurve says "Pen pressure curve"
+// in the language of msgs.
+func (msgs Messages) PenCurve() string {
+	return Catalog.Format(msgs.locale, "penCurve", nil)
+}
+
+// AdjustMenu says "Adjust…"
+// in the language the app shows.
+func AdjustMenu() string {
+	return Catalog.Say("adjustMenu", nil)
+}
+
+// AdjustMenu says "Adjust…"
+// in the language of msgs.
+func (msgs Messages) AdjustMenu() string {
+	return Catalog.Format(msgs.locale, "adjustMenu", nil)
+}
+
+// AdjustPenCurve says "Adjust the pen pressure curve"
+// in the language the app shows.
+func AdjustPenCurve() string {
+	return Catalog.Say("adjustPenCurve", nil)
+}
+
+// AdjustPenCurve says "Adjust the pen pressure curve"
+// in the language of msgs.
+func (msgs Messages) AdjustPenCurve() string {
+	return Catalog.Format(msgs.locale, "adjustPenCurve", nil)
+}
+
+// CurveIn says "Pen pressure →"
+// in the language the app shows.
+func CurveIn() string {
+	return Catalog.Say("curveIn", nil)
+}
+
+// CurveIn says "Pen pressure →"
+// in the language of msgs.
+func (msgs Messages) CurveIn() string {
+	return Catalog.Format(msgs.locale, "curveIn", nil)
+}
+
+// CurveOut says "↑ Darkness and width"
+// in the language the app shows.
+func CurveOut() string {
+	return Catalog.Say("curveOut", nil)
+}
+
+// CurveOut says "↑ Darkness and width"
+// in the language of msgs.
+func (msgs Messages) CurveOut() string {
+	return Catalog.Format(msgs.locale, "curveOut", nil)
+}
+
+// CurveSoft says "Soft"
+// in the language the app shows.
+func CurveSoft() string {
+	return Catalog.Say("curveSoft", nil)
+}
+
+// CurveSoft says "Soft"
+// in the language of msgs.
+func (msgs Messages) CurveSoft() string {
+	return Catalog.Format(msgs.locale, "curveSoft", nil)
+}
+
+// CurveStandard says "Standard"
+// in the language the app shows.
+func CurveStandard() string {
+	return Catalog.Say("curveStandard", nil)
+}
+
+// CurveStandard says "Standard"
+// in the language of msgs.
+func (msgs Messages) CurveStandard() string {
+	return Catalog.Format(msgs.locale, "curveStandard", nil)
+}
+
+// CurveHard says "Firm"
+// in the language the app shows.
+func CurveHard() string {
+	return Catalog.Say("curveHard", nil)
+}
+
+// CurveHard says "Firm"
+// in the language of msgs.
+func (msgs Messages) CurveHard() string {
+	return Catalog.Format(msgs.locale, "curveHard", nil)
+}
+
+// TryPen says "Try it here"
+// in the language the app shows.
+func TryPen() string {
+	return Catalog.Say("tryPen", nil)
+}
+
+// TryPen says "Try it here"
+// in the language of msgs.
+func (msgs Messages) TryPen() string {
+	return Catalog.Format(msgs.locale, "tryPen", nil)
+}
+
+// ClearPad says "Clear"
+// in the language the app shows.
+func ClearPad() string {
+	return Catalog.Say("clearPad", nil)
+}
+
+// ClearPad says "Clear"
+// in the language of msgs.
+func (msgs Messages) ClearPad() string {
+	return Catalog.Format(msgs.locale, "clearPad", nil)
+}
+
+// CurveNote says "Lines already drawn stay as they are."
+// in the language the app shows.
+func CurveNote() string {
+	return Catalog.Say("curveNote", nil)
+}
+
+// CurveNote says "Lines already drawn stay as they are."
+// in the language of msgs.
+func (msgs Messages) CurveNote() string {
+	return Catalog.Format(msgs.locale, "curveNote", nil)
+}
+
+// CurvePoint says "Point {n}: pressure {x}% to {y}%"
+// in the language the app shows.
+func CurvePoint(n int, x int, y int) string {
+	return Catalog.Say("curvePoint", map[string]any{"n": n, "x": x, "y": y})
+}
+
+// CurvePoint says "Point {n}: pressure {x}% to {y}%"
+// in the language of msgs.
+func (msgs Messages) CurvePoint(n int, x int, y int) string {
+	return Catalog.Format(msgs.locale, "curvePoint", map[string]any{"n": n, "x": x, "y": y})
+}
+
 // DrawWith says "Draw with"
 // in the language the app shows.
 func DrawWith() string {

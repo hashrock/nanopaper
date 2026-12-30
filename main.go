@@ -76,6 +76,11 @@ type app struct {
 	// toolSide is where the tools are: 0 at the left, 1 at the right.
 	toolSide     *ui.Signal[int]
 	settingsOpen *ui.Signal[bool]
+	// penCurve shapes the pen's pressure, curve is its dialog and penRaw
+	// the pencil's pressure before it (pencurve.go).
+	penCurve *ui.Signal[penCurve]
+	curve    curveEdit
+	penRaw   float32
 	// dataDir is where the drawing and the settings are kept, "" for none.
 	dataDir string
 
@@ -233,6 +238,8 @@ func newApp() *app {
 
 		toolSide:     ui.NewSignal(0),
 		settingsOpen: ui.NewSignal(false),
+		penCurve:     ui.NewSignal(curveStandard),
+		curve:        newCurveEdit(),
 		exportSize:   ui.NewSignal(1),
 		pageFlow:     ui.NewSignal(0),
 		pagePreview:  ui.NewSignal(true),
@@ -323,6 +330,7 @@ func (a *app) layout() {
 			func() { a.controls(true) },
 			func() { a.controls(false) })
 		a.settingsDialog()
+		a.curveDialog()
 		a.boardBar()
 		a.uictx = ui.Current()
 		a.gallery()
@@ -585,7 +593,7 @@ func (a *app) letGoAway(ev ui.PointerEvent) bool {
 
 func (a *app) pressureOf(ev ui.PointerEvent) float32 {
 	if ev.Pointer == ui.PointerPen {
-		return ev.Pressure
+		return a.penCurve.Peek().at(ev.Pressure)
 	}
 	// A mouse: a steady middle pressure.
 	return 0.5
@@ -639,21 +647,28 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 		return
 	}
 	a.showActiveLayer()
-	size := float32(a.size.Peek())
-	st := &Stroke{Size: size, Flow: 1.1, Layer: a.activeLayer()}
-	switch {
-	case tool == ToolInk:
-		st.Brush, st.Flow = BrushInk, 8
-	case a.pencilSmooth.Peek() == 1:
-		st.Brush = BrushPencilSmooth
-	}
-	st.Color = colorOf(a.color.Peek(), st.Brush)
+	st := a.newStroke()
+	st.Layer = a.activeLayer()
 	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	st.Pts = append(st.Pts, Point{x, y, pressure})
 	st.grow()
 	a.cur = st
 	a.canvas.Repaint()
+}
+
+// newStroke is a stroke of the pen or the pencil chosen, the pencil for the
+// other tools, with no samples.
+func (a *app) newStroke() *Stroke {
+	st := &Stroke{Size: float32(a.size.Peek()), Flow: 1.1}
+	switch {
+	case Tool(a.tool.Peek()) == ToolInk:
+		st.Brush, st.Flow = BrushInk, 8
+	case a.pencilSmooth.Peek() == 1:
+		st.Brush = BrushPencilSmooth
+	}
+	st.Color = colorOf(a.color.Peek(), st.Brush)
+	return st
 }
 
 func (a *app) move(pt ui.Point, pressure float32) {
@@ -964,7 +979,8 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 	for _, sm := range samples {
 		// Window points to the canvas's DIPs.
 		pt := a.unturn(float32(sm.X)-b.X, float32(sm.Y)-b.Y)
-		pr := float32(sm.Pressure)
+		raw := float32(sm.Pressure)
+		pr := a.penCurve.Peek().at(raw)
 		if sm.Predicted {
 			if a.cur != nil {
 				x, y := a.view.ToWorld(pt.X, pt.Y)
@@ -972,6 +988,7 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 			}
 			continue
 		}
+		a.penRaw = raw
 		a.sampleT = sm.Time
 		a.penAt = time.Now()
 		switch sm.Phase {

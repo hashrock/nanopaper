@@ -127,6 +127,31 @@
   "nextPage": "Next page",
   "nextPageLabel": "Where the next page goes",
   "pagePreview": "Preview the next page",
+  "penCurve": "Pen pressure curve",
+  "adjustMenu": "Adjust…",
+  "adjustPenCurve": "Adjust the pen pressure curve",
+  "curveIn": "Pen pressure →",
+  "curveOut": "↑ Darkness and width",
+  "curveSoft": "Soft",
+  "curveStandard": "Standard",
+  "curveHard": "Firm",
+  "tryPen": "Try it here",
+  "clearPad": "Clear",
+  "curveNote": "Lines already drawn stay as they are.",
+  "curvePoint": "Point {n}: pressure {x}% to {y}%",
+  "@curvePoint": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "x": {
+        "type": "int"
+      },
+      "y": {
+        "type": "int"
+      }
+    }
+  },
   "drawWith": "Draw with",
   "fingersAndPen": "Fingers and pen",
   "pencilOnly": "Apple Pencil only",

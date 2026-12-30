@@ -37,6 +37,8 @@ type settings struct {
 	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// Color is the palette's color drawn with (color.go).
 	Color int `json:"color,omitempty"`
+	// PenCurve shapes the pen's pressure (pencurve.go), none for as it is.
+	PenCurve *penCurve `json:"penCurve,omitempty"`
 	// Current is the drawing open (library.go).
 	Current string `json:"current,omitempty"`
 }
@@ -65,6 +67,10 @@ func saveSettings(dir string, st settings) error {
 
 // settingsNow returns the settings the controls show.
 func (a *app) settingsNow() settings {
+	var curve *penCurve
+	if c := a.penCurve.Peek(); c != curveStandard {
+		curve = &c
+	}
 	return settings{
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
@@ -78,6 +84,7 @@ func (a *app) settingsNow() settings {
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
 		Color:        a.color.Peek(),
+		PenCurve:     curve,
 	}
 }
 
@@ -107,6 +114,11 @@ func (a *app) applySettings(st settings) {
 	}
 	a.pencilOnly.Set(only)
 	a.pencilSeen = st.PencilSeen
+	curve := curveStandard
+	if st.PenCurve != nil && st.PenCurve.valid() {
+		curve = *st.PenCurve
+	}
+	a.penCurve.Set(curve)
 	if st.Color >= 0 && st.Color < len(palette) {
 		a.color.Set(st.Color)
 	}
@@ -134,6 +146,10 @@ func (a *app) settingsDialog() {
 		ui.Box().Style(settingRow).Children(func() {
 			ui.Text(locales.PagePreview()).Style(s.TextColor(ink))
 			ui.Switch(a.pagePreview, "").Label(locales.PagePreview())
+		})
+		ui.Box().Style(settingRow).Children(func() {
+			ui.Text(locales.PenCurve()).Style(s.TextColor(ink))
+			ui.Button(locales.AdjustMenu()).Label(locales.AdjustPenCurve()).OnClick(a.openCurve)
 		})
 		if a.touchscreen {
 			ui.Box().Style(settingRow).Children(func() {
