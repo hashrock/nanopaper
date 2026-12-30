@@ -155,6 +155,7 @@ func (a *app) controls(toolsRight bool) {
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
 				ui.Textf("%.1f", a.size).Style(s.TextColor(ink), s.FontSize(13), tnum, s.Width(30), s.TextAlign(s.End))
 			})
+			a.opacitySlider(a.opacity, locales.ColorOpacity(), opacityLeast, nil, a.pickOpacity)
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).

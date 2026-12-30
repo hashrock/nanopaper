@@ -50,7 +50,7 @@ func (a *app) fillEnd(canceled bool) {
 	if canceled || len(pts) < 3 || abs32(polygonArea(pts))*sq(a.view.Zoom) < 9 {
 		return
 	}
-	st := &Stroke{Brush: BrushFill, Color: colorOf(a.color.Peek(), BrushFill), Flow: 1,
+	st := &Stroke{Brush: BrushFill, Color: colorOf(a.color.Peek(), BrushFill), Flow: 1, Fade: fadeOf(a.opacity.Peek()),
 		Pts: append([]Point(nil), pts...), Layer: a.activeLayer()}
 	a.doc.Add(st)
 	a.afterChange()
@@ -169,7 +169,7 @@ func drawFill(p *ui.Painter, s *Stroke, t target) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	bm := fillBitmap(s.Pts, w, h, s.Color, s.Flow, func(p Point) (float32, float32) {
+	bm := fillBitmap(s.Pts, w, h, s.Color, s.Flow*(1-s.Fade), func(p Point) (float32, float32) {
 		return (p.X*t.zoom + t.ox - x0) * k, (p.Y*t.zoom + t.oy - y0) * k
 	})
 	p.ImageRegion(bm, ui.Rect{W: float32(w), H: float32(h)},
@@ -208,7 +208,7 @@ func (a *app) paintFilling(p *ui.Painter, t target) {
 	r := ui.Rect{X: c.X0, Y: c.Y0, W: c.X1 - c.X0, H: c.Y1 - c.Y0}
 	w, h := b.X1-b.X0, b.Y1-b.Y0
 	k := min(t.zoom*t.unitPx, draftMax/max(w, h))
-	if bm := fillPicture(a.filling, b, k, colorOf(a.color.Peek(), BrushFill), 0.28); bm != nil {
+	if bm := fillPicture(a.filling, b, k, colorOf(a.color.Peek(), BrushFill), 0.28*(1-a.liveFade(fadeOf(a.opacity.Peek())))); bm != nil {
 		drawPicture(p, bm, ui.Rect{X: b.X0*t.zoom + t.ox, Y: b.Y0*t.zoom + t.oy, W: w * t.zoom, H: h * t.zoom}, r, a.angle != 0)
 	}
 	drawLine(p, r, pts, true, 2, dashes{}, s.RGBA(255, 255, 255, 0.9))

@@ -197,7 +197,7 @@ func (l library) trash(id string) error {
 
 // writeThumb writes the thumbnail of a drawing of strokes (copies, for
 // another goroutine) into dir, or removes it for none.
-func writeThumb(dir string, strokes []*Stroke, paper Paper) error {
+func writeThumb(dir string, strokes []*Stroke, paper Paper, layers ...Layer) error {
 	path := filepath.Join(dir, thumbName)
 	if len(strokes) == 0 {
 		err := os.Remove(path)
@@ -211,7 +211,7 @@ func writeThumb(dir string, strokes []*Stroke, paper Paper) error {
 	if long <= 0 || math.IsInf(float64(long), 0) {
 		return nil
 	}
-	img, err := renderArea(strokes, area, thumbSize/long, paper)
+	img, err := renderArea(strokes, area, thumbSize/long, paper, layers...)
 	if err != nil {
 		return err
 	}

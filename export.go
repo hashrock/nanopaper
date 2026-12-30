@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"errors"
 	"image"
+	"image/draw"
 	"image/png"
 	"io"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -45,7 +47,8 @@ type exportJob struct {
 	ppw     float32
 	strokes []*Stroke
 	paper   Paper
-	name    string // the file's name, without .png
+	layers  []Layer // those the strokes are on
+	name    string  // the file's name, without .png
 }
 
 // jobFor is the export of area at ppw.
@@ -53,7 +56,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 	if long := max(area.X1-area.X0, area.Y1-area.Y0) * ppw; long > exportMax {
 		ppw *= exportMax / long
 	}
-	j := exportJob{area: area, ppw: ppw, paper: a.doc.Paper, name: name}
+	j := exportJob{area: area, ppw: ppw, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), name: name}
 	for _, st := range a.doc.ordered() {
 		if len(st.Pts) == 0 || !st.bounds.Intersects(area) {
 			continue
@@ -65,7 +68,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 
 // copyStroke is a stroke as st, built, to draw while st changes.
 func copyStroke(st *Stroke) *Stroke {
-	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Layer: st.Layer, Pts: st.Pts}
+	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Pts: st.Pts}
 	c.build()
 	return c
 }
@@ -94,7 +97,7 @@ func (a *app) export() {
 		strokes[i] = copyStroke(st)
 	}
 	area, ppw := exportArea(strokes)
-	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, paper: a.doc.Paper, name: "nanopaper"}}, false)
+	a.runExport([]exportJob{{area: area, ppw: ppw, strokes: strokes, paper: a.doc.Paper, layers: slices.Clone(a.doc.Layers), name: "nanopaper"}}, false)
 }
 
 // exportScreen exports what the canvas shows, at the display's pixels.
@@ -290,7 +293,7 @@ func writeJob(j exportJob, path string) error {
 
 // drawJob draws j into w as a PNG.
 func drawJob(j exportJob, w io.Writer) error {
-	img, err := renderArea(j.strokes, j.area, j.ppw, j.paper)
+	img, err := renderArea(j.strokes, j.area, j.ppw, j.paper, j.layers...)
 	if err != nil {
 		return err
 	}
@@ -319,27 +322,50 @@ func renderStrokes(strokes []*Stroke) (*image.RGBA, error) {
 }
 
 // renderArea draws strokes on the paper: area of the world, at ppw pixels
-// a unit, offscreen.
-func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper) (*image.RGBA, error) {
+// a unit, offscreen. layers are those the strokes are on.
+func renderArea(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers ...Layer) (*image.RGBA, error) {
 	w := int(math.Ceil(float64((area.X1 - area.X0) * ppw)))
 	h := int(math.Ceil(float64((area.Y1 - area.Y0) * ppw)))
 	if w <= 0 || h <= 0 {
 		return nil, errors.New(locales.NothingToExport())
 	}
+	if (w > exportCell || h > exportCell) && faded(strokes, layers) {
+		// In parts: what is faded takes pictures of its own, as large, and
+		// all of one part's are let go before the next.
+		out := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y += exportCell {
+			for x := 0; x < w; x += exportCell {
+				cw, ch := min(exportCell, w-x), min(exportCell, h-y)
+				img, err := renderPart(strokes, area, ppw, paper, layers, x, y, cw, ch)
+				if err != nil {
+					return nil, err
+				}
+				draw.Draw(out, image.Rect(x, y, x+cw, y+ch), img, img.Bounds().Min, draw.Src)
+				runtime.GC()
+			}
+		}
+		return out, nil
+	}
+	return renderPart(strokes, area, ppw, paper, layers, 0, 0, w, h)
+}
+
+// exportCell is the most pixels a side of a picture with anything faded is
+// drawn in at once.
+const exportCell = 2048
+
+// renderPart is the w by h pixels at (x, y) of what renderArea draws.
+func renderPart(strokes []*Stroke, area Rect, ppw float32, paper Paper, layers []Layer, x, y, w, h int) (*image.RGBA, error) {
 	comp := render.Composition{
 		Width: w, Height: h, FPS: 30, Frames: 1, Scale: 1,
 		Background: paper.color(),
 		View: func(render.Frame) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 				// One DIP a pixel (Scale 1).
-				ox, oy := -area.X0*ppw, -area.Y0*ppw
+				ox, oy := -area.X0*ppw-float32(x), -area.Y0*ppw-float32(y)
 				paper.draw(p, r, ox, oy, ppw)
 				t := target{zoom: ppw, ox: r.X + ox, oy: r.Y + oy, unitPx: p.Scale(), clip: Rect{r.X, r.Y, r.X + r.W, r.Y + r.H}, paper: paper}
-				var b batch
-				for _, st := range strokes {
-					b.add(p, st, t)
-				}
-				b.flush(p, t)
+				var e easel
+				e.plan(p, strokes, layers, t, 0, nil).show(p)
 			})
 		},
 	}

@@ -95,9 +95,10 @@ func (a *app) thumbnail(id string) {
 	shown := a.doc.ordered()
 	strokes := make([]*Stroke, len(shown))
 	for i, st := range shown {
-		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Pts: st.Pts}
+		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Pts: st.Pts}
 	}
 	dir, paper := a.lib.path(id), a.doc.Paper
+	layers := slices.Clone(a.doc.Layers)
 	ctx := a.uictx
 	a.thumbing.Add(1)
 	draw := func() {
@@ -105,7 +106,7 @@ func (a *app) thumbnail(id string) {
 		for _, st := range strokes {
 			st.build()
 		}
-		writeThumb(dir, strokes, paper)
+		writeThumb(dir, strokes, paper, layers...)
 		if ctx != nil {
 			ctx.Post(a.listDrawings)
 		}

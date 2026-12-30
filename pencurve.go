@@ -411,6 +411,7 @@ func (a *app) paintPad(p *ui.Painter, r ui.Rect) {
 	p.Clip(r, 10, func() {
 		for _, ps := range strokes {
 			st := a.newStroke()
+			st.Fade = 0 // the pressure is what is tried
 			if faint {
 				st.Size = 6
 				st.Color = [3]float32{0.6, 0.6, 0.62}

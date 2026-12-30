@@ -29,6 +29,8 @@ type selection struct {
 	// once as they are taken: made each frame, at the pixels it then has, one
 	// as large as the canvas takes longer than a frame.
 	shapes map[*Stroke]*ui.Bitmap
+	// easel holds the pictures of those moving that are faded.
+	easel easel
 }
 
 // handleSize is the side of a corner handle, in DIPs.
@@ -218,6 +220,7 @@ func (a *app) cancelTransform() {
 		a.doc.touch(st)
 	}
 	a.sel.xf, a.sel.shapes = false, nil
+	a.sel.easel.drop()
 }
 
 // commitTransform replaces the strokes selected with them moved, as one
@@ -240,7 +243,7 @@ func (a *app) commitTransform() {
 // transformed returns a copy of the stroke at k·w + (tx, ty), its width
 // scaled too.
 func (s *Stroke) transformed(k, tx, ty float32) *Stroke {
-	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Layer: s.Layer, Pts: make([]Point, len(s.Pts))}
+	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Fade: s.Fade, Layer: s.Layer, Pts: make([]Point, len(s.Pts))}
 	for i, p := range s.Pts {
 		t.Pts[i] = Point{X: p.X*k + tx, Y: p.Y*k + ty, Pressure: p.Pressure}
 	}
@@ -282,16 +285,16 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
 			paper:  a.doc.Paper,
 		}
-		a.live.reset()
-		for _, i := range a.sel.idx {
-			if st := a.doc.Strokes[i]; st.Brush == BrushFill {
-				a.live.flush(p, t)
-				a.paintShape(p, st, t, v.Zoom*p.Scale())
-			} else {
-				a.live.addStroke(st, t)
-			}
+		moving := make([]*Stroke, len(a.sel.idx))
+		for n, i := range a.sel.idx {
+			moving[n] = a.doc.Strokes[i]
 		}
-		a.live.flush(p, t)
+		px := v.Zoom * p.Scale()
+		e := &a.sel.easel
+		e.begin()
+		pl := e.plan(p, moving, a.doc.Layers, t, 0, func(p *ui.Painter, st *Stroke, t target) { a.paintShape(p, st, t, px) })
+		e.end()
+		pl.show(p)
 	}
 	if a.sel.any() {
 		x0, y0, x1, y1 := a.selBox()
@@ -318,7 +321,7 @@ func (a *app) paintShape(p *ui.Painter, st *Stroke, t target, px float32) {
 	b := st.bounds
 	bm := a.sel.shapes[st]
 	if bm == nil {
-		if bm = fillPicture(st.Pts, b, min(px, shapeMax/max(b.X1-b.X0, b.Y1-b.Y0)), st.Color, st.Flow); bm == nil {
+		if bm = fillPicture(st.Pts, b, min(px, shapeMax/max(b.X1-b.X0, b.Y1-b.Y0)), st.Color, st.Flow*(1-st.Fade)); bm == nil {
 			return
 		}
 		a.sel.shapes[st] = bm

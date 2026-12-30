@@ -98,6 +98,20 @@ func perfPaper() Paper {
 	return Paper(k).valid()
 }
 
+// perfOpacity gives d the opacities to measure with, of 100: that of the
+// strokes, HASHPAPER_OPACITY, and of their layer, HASHPAPER_LAYER_OPACITY.
+func perfOpacity(a *app, d *Document) {
+	if v, err := strconv.ParseFloat(os.Getenv("HASHPAPER_OPACITY"), 64); err == nil {
+		a.opacity.Set(v)
+		for _, s := range d.Strokes {
+			s.Fade = fadeOf(v)
+		}
+	}
+	if v, err := strconv.ParseFloat(os.Getenv("HASHPAPER_LAYER_OPACITY"), 64); err == nil {
+		d.Layers = []Layer{{ID: 0, Fade: fadeOf(v)}}
+	}
+}
+
 // tick runs after each painted frame.
 func (pr *perfRun) tick(a *app, p *ui.Painter) {
 	now := time.Now()

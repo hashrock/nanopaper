@@ -72,7 +72,9 @@ type Stroke struct {
 	Size  float32
 	Color [3]float32
 	Flow  float32
-	Pts   []Point
+	// Fade is how much of it its opacity takes away, of 1 (opacity.go).
+	Fade float32
+	Pts  []Point
 	// Layer is the ID of the layer it is on (layers.go).
 	Layer int
 

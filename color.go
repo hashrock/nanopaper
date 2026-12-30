@@ -73,17 +73,8 @@ func (a *app) pickColor(i int) {
 	if a.dataDir != "" {
 		saveSettings(a.dataDir, a.settingsNow())
 	}
-	if !a.sel.any() || a.sel.xf {
-		return
-	}
-	recolored := make([]*Stroke, len(a.sel.idx))
-	for n, j := range a.sel.idx {
-		st := a.doc.Strokes[j]
-		c := st.transformed(1, 0, 0)
-		c.Color = colorOf(i, st.Brush)
-		recolored[n] = c
-	}
-	added := a.doc.Replace(a.sel.idx, recolored)
-	a.setSelection(added)
-	a.afterChange()
+	a.restyleSelection(func(st *Stroke) bool {
+		st.Color = colorOf(i, st.Brush)
+		return true
+	})
 }

@@ -21,6 +21,8 @@ import (
 type Layer struct {
 	ID     int
 	Hidden bool
+	// Fade is how much of it its opacity takes away, of 1 (opacity.go).
+	Fade float32
 }
 
 // layerList returns the layers, bottom to top.
@@ -97,11 +99,16 @@ func (d *Document) SetLayers(ls []Layer, erased []int) {
 }
 
 func (d *Document) setLayers(ls []Layer) {
+	d.showLayers(ls)
+	d.journal = appendLayersRecord(d.journal, ls)
+}
+
+// showLayers shows the layers as ls, with nothing to undo or save.
+func (d *Document) showLayers(ls []Layer) {
 	d.Layers = ls
 	// What shows changes everywhere a layer's strokes are.
 	d.version++
 	d.dirty, d.dirtyAll = nil, true
-	d.journal = appendLayersRecord(d.journal, ls)
 }
 
 // --- The layer drawn on ------------------------------------------------------
@@ -133,6 +140,7 @@ func (a *app) showActiveLayer() {
 
 // changeLayers sets the layers, undoably, and shows them.
 func (a *app) changeLayers(ls []Layer, erased []int) {
+	a.settleFade()
 	a.restBoards()
 	a.clearSelection()
 	a.doc.SetLayers(ls, erased)
@@ -282,6 +290,14 @@ func (a *app) layersButton(side ui.Side) {
 				iconButton(iconTrash, locales.DeleteLayer()).Disabled(len(ls) < 2).OnClick(a.deleteLayer)
 			})
 		})
+		ui.Box().Style(rule, s.Width(s.Fill))
+		ui.Effect(func() {
+			a.layersVer.Get()
+			a.layer.Get()
+			a.layerOpacity.Set(percentOf(layerFade(a.doc.Layers, a.activeLayer())))
+		})
+		a.opacitySlider(a.layerOpacity, locales.LayerOpacity(), 0,
+			func() { a.fadeLayer(a.layerOpacity.Peek()) }, a.settleFade).Style(s.Padding(4, 8))
 	}, ui.Placement{Side: side, Align: s.Center, Offset: 10})
 }
 

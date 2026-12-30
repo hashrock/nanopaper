@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -27,10 +28,11 @@ import (
 //	restore ('U') index:uvarint    ... brought back
 //	boards  ('A') n:uvarint n × (x y w h: 4×f32)   the pages from now on
 //	layers  ('L') n:uvarint n × (id:uvarint flags:byte)  the layers from
-//	              now on, bottom to top; flags 1: hidden
+//	              now on, bottom to top; flags 1: hidden. After them,
+//	              if any is not opaque, n × opacity:byte, of 100
 //
 // A stroke's record may go on past its samples: layer:uvarint, the ID of
-// its layer (else 0). Its brush 3 is a fill, its samples the corners.
+// its layer (else 0), and after it opacity:byte, of 100 (else opaque). Its brush 3 is a fill, its samples the corners.
 // Versions before ignore what follows the samples and records of kinds
 // they do not know.
 //
@@ -67,8 +69,11 @@ func appendStrokeRecord(b []byte, s *Stroke) []byte {
 		qx, qy = x, y
 		p = append(p, byte(math.Round(float64(min(max(pt.Pressure, 0), 1))*255)))
 	}
-	if s.Layer != 0 {
+	if s.Layer != 0 || s.Fade != 0 {
 		p = binary.AppendUvarint(p, uint64(s.Layer))
+	}
+	if s.Fade != 0 {
+		p = append(p, byte(percentOf(s.Fade)))
 	}
 	b = append(b, 'S')
 	b = binary.AppendUvarint(b, uint64(len(p)))
@@ -109,6 +114,11 @@ func appendLayersRecord(b []byte, ls []Layer) []byte {
 		}
 		p = append(p, flags)
 	}
+	if slices.ContainsFunc(ls, func(l Layer) bool { return l.Fade != 0 }) {
+		for _, l := range ls {
+			p = append(p, byte(percentOf(l.Fade)))
+		}
+	}
 	b = append(b, 'L')
 	b = binary.AppendUvarint(b, uint64(len(p)))
 	return append(b, p...)
@@ -132,6 +142,11 @@ func decodeLayers(p []byte) ([]Layer, error) {
 	}
 	if len(ls) == 0 {
 		return nil, nil
+	}
+	if len(p) >= len(ls) {
+		for i := range ls {
+			ls[i].Fade = fadeOf(float64(p[i]))
+		}
 	}
 	return ls, nil
 }
@@ -182,6 +197,9 @@ func decodeStroke(p []byte) (*Stroke, error) {
 	if len(p) > 0 {
 		if l, k := binary.Uvarint(p); k > 0 {
 			s.Layer = int(l)
+			if len(p) > k {
+				s.Fade = fadeOf(float64(p[k]))
+			}
 		}
 	}
 	return s, nil

@@ -191,6 +191,9 @@
       }
     }
   },
+  "opacity": "Opacity",
+  "colorOpacity": "Color Opacity",
+  "layerOpacity": "Layer Opacity",
   "layers": "Layers",
   "layerN": "Layer {n}",
   "@layerN": {

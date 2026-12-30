@@ -37,6 +37,8 @@ type settings struct {
 	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// Color is the palette's color drawn with (color.go).
 	Color int `json:"color,omitempty"`
+	// Fade is what the opacity drawn with takes away (opacity.go).
+	Fade float32 `json:"fade,omitempty"`
 	// PenCurve shapes the pen's pressure (pencurve.go), none for the standard.
 	PenCurve *penCurve `json:"penCurve,omitempty"`
 	// Current is the drawing open (library.go).
@@ -84,6 +86,7 @@ func (a *app) settingsNow() settings {
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
 		Color:        a.color.Peek(),
+		Fade:         fadeOf(a.opacity.Peek()),
 		PenCurve:     curve,
 	}
 }
@@ -121,6 +124,9 @@ func (a *app) applySettings(st settings) {
 	a.penCurve.Set(curve)
 	if st.Color >= 0 && st.Color < len(palette) {
 		a.color.Set(st.Color)
+	}
+	if p := percentOf(st.Fade); p >= opacityLeast && p <= 100 {
+		a.opacity.Set(p)
 	}
 }
 

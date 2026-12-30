@@ -1294,6 +1294,42 @@ func (msgs Messages) ColorN(n int) string {
 	return Catalog.Format(msgs.locale, "colorN", map[string]any{"n": n})
 }
 
+// Opacity says "Opacity"
+// in the language the app shows.
+func Opacity() string {
+	return Catalog.Say("opacity", nil)
+}
+
+// Opacity says "Opacity"
+// in the language of msgs.
+func (msgs Messages) Opacity() string {
+	return Catalog.Format(msgs.locale, "opacity", nil)
+}
+
+// ColorOpacity says "Color Opacity"
+// in the language the app shows.
+func ColorOpacity() string {
+	return Catalog.Say("colorOpacity", nil)
+}
+
+// ColorOpacity says "Color Opacity"
+// in the language of msgs.
+func (msgs Messages) ColorOpacity() string {
+	return Catalog.Format(msgs.locale, "colorOpacity", nil)
+}
+
+// LayerOpacity says "Layer Opacity"
+// in the language the app shows.
+func LayerOpacity() string {
+	return Catalog.Say("layerOpacity", nil)
+}
+
+// LayerOpacity says "Layer Opacity"
+// in the language of msgs.
+func (msgs Messages) LayerOpacity() string {
+	return Catalog.Format(msgs.locale, "layerOpacity", nil)
+}
+
 // Layers says "Layers"
 // in the language the app shows.
 func Layers() string {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"runtime"
 	"slices"
 	"time"
 
@@ -29,6 +30,7 @@ type target struct {
 	unitPx float32 // device pixels per unit
 	clip   Rect    // visible area, in units
 	paper  Paper   // what it is on
+	trim   bool    // nothing draws past clip, of whole pixels, at all
 }
 
 // batch collects instances and draws them in chunks the GPU takes.
@@ -174,6 +176,13 @@ func (b *batch) addSegs(s *Stroke, segs []float32, t target) {
 		y0 = (floor32(y0*t.unitPx) - 1) * inv
 		x1 = (-floor32(-x1*t.unitPx) + 1) * inv
 		y1 = (-floor32(-y1*t.unitPx) + 1) * inv
+		if t.trim {
+			x0, y0 = max(x0, t.clip.X0), max(y0, t.clip.Y0)
+			x1, y1 = min(x1, t.clip.X1), min(y1, t.clip.Y1)
+			if x1 <= x0 || y1 <= y0 {
+				continue
+			}
+		}
 		wx, wy := (x0-t.ox)/t.zoom, (y0-t.oy)/t.zoom
 		b.rects = append(b.rects, ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0})
 		k := len(b.data)
@@ -218,7 +227,6 @@ type cache struct {
 	zoom    float32 // device pixels per world unit the tiles are drawn at
 	version int
 	frame   int
-	b       batch
 	free    []*ui.Canvas
 
 	// While the zoom changes, the tiles show scaled over the overview, and
@@ -229,8 +237,15 @@ type cache struct {
 	sheet    sheet
 	gesture  gestureSheet
 
+	// fadedPx is the pixels of the tiles' pictures of what is faded.
+	fadedPx int
+
 	tilesDrawn int // for tests
 }
+
+// fadedMax is about the most of them: past it, the tiles out of view go,
+// and strokes faded draw smaller. At 4 bytes each, 192 MB.
+const fadedMax = 48 << 20
 
 // zoomSettle is how long the zoom rests before the tiles are drawn at it.
 const zoomSettle = 150 * time.Millisecond
@@ -249,6 +264,10 @@ type tile struct {
 	drawn      []*Stroke
 	drawnZoom  float32
 	drawnPaper Paper
+	// drawnFades are the fades of their layers.
+	drawnFades []float32
+	// easel holds the pictures of what is faded in it.
+	easel easel
 }
 
 const tileSize = 512
@@ -313,7 +332,7 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 		}
 	}
 	if len(stale) > 0 {
-		c.drawTiles(p, stale, doc.ordered(), z, doc.Paper)
+		c.drawTiles(p, stale, doc.ordered(), z, doc.Paper, doc.Layers)
 	}
 	for j := j0; j <= j1; j++ {
 		for i := i0; i <= i1; i++ {
@@ -327,12 +346,19 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 		}
 	}
 	// Keep the tiles about the view, for panning back; let the others go.
-	if len(c.tiles) > 3*visible {
+	if keep := 3 * visible; len(c.tiles) > keep || c.fadedPx > fadedMax {
+		freed := false
 		for k, tl := range c.tiles {
 			if tl.seen != c.frame {
 				c.free = append(c.free, tl.cv)
+				freed = freed || tl.easel.px > 0
+				c.fadedPx -= tl.easel.px
 				delete(c.tiles, k)
 			}
+		}
+		if freed {
+			// Their textures go only once Go collects the canvases.
+			go runtime.GC()
 		}
 	}
 }
@@ -340,26 +366,34 @@ func (c *cache) draw(p *ui.Painter, r ui.Rect, v View, doc *Document) {
 // drawTiles draws the tiles stale at z device pixels per world unit:
 // one pass over the strokes sorts them into the tiles they cross, then
 // each tile draws its own.
-func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32, paper Paper) {
+func (c *cache) drawTiles(p *ui.Painter, stale []*tile, strokes []*Stroke, z float32, paper Paper, layers []Layer) {
 	sortIntoTiles(stale, strokes, z)
+	limit := max(fadedMax/len(stale), 4*tileSize*tileSize)
+	var fades []float32
 	for _, tl := range stale {
 		tl.valid = true
-		if tl.drawnZoom == z && tl.drawnPaper == paper && slices.Equal(tl.drawn, tl.strokes) {
+		fades = fades[:0]
+		if faded(nil, layers) {
+			for _, s := range tl.strokes {
+				fades = append(fades, layerFade(layers, s.Layer))
+			}
+		}
+		if tl.drawnZoom == z && tl.drawnPaper == paper && slices.Equal(tl.drawnFades, fades) && slices.Equal(tl.drawn, tl.strokes) {
 			clear(tl.strokes)
 			tl.strokes = tl.strokes[:0]
 			continue
 		}
 		c.tilesDrawn++
 		tl.drawn, tl.drawnZoom, tl.drawnPaper = append(tl.drawn[:0], tl.strokes...), z, paper
+		tl.drawnFades = append(tl.drawnFades[:0], fades...)
 		t := tl.target(z)
 		t.paper = paper
-		tl.cv.Draw(p, func(cp *ui.Painter) {
-			c.b.reset()
-			for _, s := range tl.strokes {
-				c.b.add(cp, s, t)
-			}
-			c.b.flush(cp, t)
-		})
+		c.fadedPx -= tl.easel.px
+		tl.easel.begin()
+		pl := tl.easel.plan(p, tl.drawn, layers, t, limit, nil)
+		tl.easel.end()
+		c.fadedPx += tl.easel.px
+		tl.cv.Draw(p, pl.show)
 		clear(tl.strokes)
 		tl.strokes = tl.strokes[:0]
 	}
@@ -376,6 +410,8 @@ type liveDraw struct {
 	done int   // floats of s.segs held as instances
 	held batch // their instances
 	tail batch
+	// sheet is where it is drawn when it is faded (opacity.go).
+	sheet liveSheet
 }
 
 func (l *liveDraw) draw(p *ui.Painter, s *Stroke, predicted []Point, t target) {
@@ -500,7 +536,7 @@ func (c *cache) preview(p *ui.Painter, r ui.Rect, doc *Document, z, ox, oy, scal
 				continue
 			}
 			if ov == nil {
-				if ov = c.ov.get(p, doc, &c.b); ov == nil {
+				if ov = c.ov.get(p, doc); ov == nil {
 					break
 				}
 				b := c.ov.world
@@ -573,11 +609,12 @@ type overview struct {
 	world   Rect // what it shows, in world units
 	version int
 	ok      bool
+	easel   easel
 }
 
 const overviewSize = 1024
 
-func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
+func (o *overview) get(p *ui.Painter, doc *Document) *ui.Canvas {
 	if o.ok && o.version == doc.version {
 		return o.cv
 	}
@@ -605,15 +642,16 @@ func (o *overview) get(p *ui.Painter, doc *Document, b *batch) *ui.Canvas {
 	x0, y0 := wb.X0-1/ppw, wb.Y0-1/ppw
 	o.world = Rect{x0, y0, x0 + float32(w)/ppw, y0 + float32(h)/ppw}
 	t := target{zoom: ppw, ox: -x0 * ppw, oy: -y0 * ppw, unitPx: 1, clip: Rect{0, 0, float32(w), float32(h)}, paper: doc.Paper}
-	o.cv.Draw(p, func(cp *ui.Painter) {
-		b.reset()
-		for _, s := range shown {
-			if !s.hidden {
-				b.add(cp, s, t)
-			}
+	seen := make([]*Stroke, 0, len(shown))
+	for _, s := range shown {
+		if !s.hidden {
+			seen = append(seen, s)
 		}
-		b.flush(cp, t)
-	})
+	}
+	o.easel.begin()
+	pl := o.easel.plan(p, seen, doc.Layers, t, 0, nil)
+	o.easel.end()
+	o.cv.Draw(p, pl.show)
 	return o.cv
 }
 

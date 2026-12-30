@@ -50,6 +50,11 @@ type app struct {
 	size *ui.Signal[float64]
 	// color is the palette's color drawn with (color.go).
 	color *ui.Signal[int]
+	// opacity is the opacity drawn with, and layerOpacity that of the layer
+	// drawn on, of 100; fadeFrom is the layers before its slider was dragged,
+	// while it is (opacity.go).
+	opacity, layerOpacity *ui.Signal[float64]
+	fadeFrom              []Layer
 	// layer is the ID of the layer drawn on; layersVer changes as the
 	// layers might have (layers.go).
 	layer     *ui.Signal[int]
@@ -217,6 +222,8 @@ func newApp() *app {
 		tool:         ui.NewSignal(int(ToolPencil)),
 		size:         ui.NewSignal(3.0),
 		color:        ui.NewSignal(0),
+		opacity:      ui.NewSignal(100.0),
+		layerOpacity: ui.NewSignal(100.0),
 		layer:        ui.NewSignal(0),
 		layersVer:    ui.NewSignal(0),
 		layersOpen:   ui.NewSignal(false),
@@ -436,7 +443,11 @@ func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
 			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
 			paper:  a.doc.Paper,
 		}
-		a.liveDraw.draw(p, a.cur, a.predicted, t)
+		if f := a.liveFade(a.cur.Fade); f != 0 {
+			a.liveDraw.drawFaded(p, a.cur, a.predicted, t, 1-f)
+		} else {
+			a.liveDraw.draw(p, a.cur, a.predicted, t)
+		}
 	} else if a.liveDraw.s != nil {
 		a.liveDraw.stop()
 	}
@@ -665,7 +676,7 @@ func (a *app) newStroke() *Stroke {
 	case a.pencilSmooth.Peek() == 1:
 		st.Brush = BrushPencilSmoothFaint
 	}
-	st.Color = colorOf(a.color.Peek(), st.Brush)
+	st.Color, st.Fade = colorOf(a.color.Peek(), st.Brush), fadeOf(a.opacity.Peek())
 	return st
 }
 
@@ -814,6 +825,7 @@ func (a *app) saveNow() {
 }
 
 func (a *app) save() {
+	a.settleFade()
 	a.saver.Append(a.doc.takeJournal(), [3]float32{a.view.TX, a.view.TY, a.view.Zoom})
 }
 
@@ -821,6 +833,7 @@ func (a *app) undo() {
 	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.settleFade()
 	a.restBoards()
 	a.clearSelection()
 	if a.doc.Undo() {
@@ -832,6 +845,7 @@ func (a *app) redo() {
 	if a.cur != nil || a.erasing != nil || a.sel.xf {
 		return
 	}
+	a.settleFade()
 	a.restBoards()
 	a.clearSelection()
 	if a.doc.Redo() {
@@ -1029,6 +1043,7 @@ func main() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
 			a.doc.Paper = perfPaper()
+			perfOpacity(a, a.doc)
 			a.paper.Set(int(a.doc.Paper))
 		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			a.dataDir = dir
