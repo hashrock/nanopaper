@@ -199,5 +199,11 @@ HASHPAPER_QUALITY=/tmp/q go test -run TestQuality   # 線画のテスト画像
 ## App Store に出す
 
 `scripts/appstore.sh` が iPad 版の .ipa を作る（`--check-only` は Apple と通信せず、ビルドと検査だけ）。
-署名は Xcode の Cloud Managed Apple Distribution（nanodot・nanopic と同じ）。審査の前に見ること・
-App Store Connect で用意するものは [docs/appstore.md](docs/appstore.md)。
+署名は Xcode の Cloud Managed Apple Distribution（nanodot・nanopic と同じ）。審査で見ること・
+App Store Connect の掲載内容は [docs/appstore.md](docs/appstore.md)。
+
+### 版と作業フォルダの決まり
+
+- 版は `mygo.json` の `version` だけで決め、main で上げる。ビルド番号はコミット数から自動で付く。
+- 提出は main のコミットから作る。提出したら、そのコミットにすぐタグ `v<版>` を付けて push する。
+- 作業フォルダ（ワークツリー）とブランチは、main に入ったら消す。提出用のものは、承認されるまで残す。

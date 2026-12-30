@@ -1,4 +1,4 @@
-# App Store 審査の準備（nanopaper 1.0.0、iPad）
+# App Store の審査で見ること（iPad）
 
 ## アプリの中で対応済み
 
@@ -21,22 +21,20 @@
 `scripts/appstore.sh` がこれらをビルドのたびに検査する（Bundle ID・版・暗号化・端末・用途の説明・起動画面・向き・
 Privacy manifest・アイコン・開発用のインスペクタ、署名し直したあとは配布用の証明書・get-task-allow・プロファイル）。
 
-## App Store Connect で用意するもの（審査で落ちやすい順）
+## App Store Connect の掲載内容
 
-1. **アプリの登録**: Bundle ID `com.hashrock.nanopaper`、名前「nanopaper」（App Store 全体で一意。取られていたら別名）、
-   プライマリ言語 日本語、SKU 任意。これがないと Transporter の送信が通らない。
-2. **プライバシーポリシーの URL**（5.1.1、全アプリ必須）: https://hashrock.github.io/nanopaper/privacy.html
-   （`website/`、GitHub Actions で Pages に出す）。サポート URL は https://hashrock.github.io/nanopaper/support.html 、
-   マーケティング URL は https://hashrock.github.io/nanopaper/ 。
-3. **App のプライバシー**: 「データの収集なし」。通信をしないので、それで正しい。
-4. **スクリーンショット**: iPad 13 インチ（2064×2752 か 2048×2732）を最低 1 枚、できれば 3〜5 枚。
-   実際の画面だけ（2.3.3）。Apple Pencil の写真を使うなら Apple のマーケティングガイドラインに従う。
-5. **説明文・キーワード・サポート URL**: 説明に、ない機能（レイヤー、色など）を書かない（2.3.1）。
-   サポート URL は必須。
-6. **年齢制限**: 質問にすべて「いいえ」で 4+。
-7. **価格・配信地域**。UI が英語にも対応したので、日本以外にも出せる。
-8. **審査メモ**: 「ログイン不要。指で描けます。2 本指でパン・ズーム、2 本指タップで取り消し。
-   右上の ▦ で絵の一覧、⬚ でページ（アートボード）を編集」と書いておくと、最小機能（4.2）の誤解を避けやすい。
+アプリは登録済み（Bundle ID `com.hashrock.nanopaper`）。更新では「このバージョンの新機能」を日本語と英語で書き、
+ほかは変わったところだけ直す。
+
+- **URL**: プライバシーポリシー https://hashrock.github.io/nanopaper/privacy.html 、
+  サポート https://hashrock.github.io/nanopaper/support.html 、マーケティング https://hashrock.github.io/nanopaper/
+  （`website/`、GitHub Actions で Pages に出す）。
+- **App のプライバシー**: 「データの収集なし」。通信をしないので、それで正しい。通信を足したら見直す。
+- **スクリーンショット**: iPad 13 インチ（2064×2752 か 2048×2732）。実際の画面だけ（2.3.3）。
+  Apple Pencil の写真を使うなら Apple のマーケティングガイドラインに従う。
+- **説明文**: アプリにない機能を書かない（2.3.1）。
+- **審査メモ**: 「ログイン不要。指で描けます。2 本指でパン・ズーム、2 本指タップで取り消し。
+  右上の ▦ で絵の一覧、⬚ でページ（アートボード）を編集」と書いておくと、最小機能（4.2）の誤解を避けやすい。
 
 ## 気にしておくこと
 
