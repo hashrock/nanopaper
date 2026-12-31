@@ -210,9 +210,13 @@ type app struct {
 
 	// smooth filters the live stroke's samples; sampleT is the time of the
 	// sample being handled, in seconds, where the input tells it (the
-	// pencil), else 0 for now.
+	// pencil, a finger), else 0 for now.
 	smooth  smoother
 	sampleT float64
+	// finger is the pressure made up for a finger's stroke, while
+	// fingerVary (finger.go).
+	finger     fingerLine
+	fingerVary *ui.Signal[bool]
 }
 
 var start = time.Now()
@@ -247,6 +251,7 @@ func newApp() *app {
 		docName:      ui.NewSignal(""),
 		sizeOpen:     ui.NewSignal(false),
 		pencilOnly:   ui.NewSignal(0),
+		fingerVary:   ui.NewSignal(true),
 		galleryOpen:  ui.NewSignal(false),
 		drawingsVer:  ui.NewSignal(0),
 		renameOpen:   ui.NewSignal(false),
@@ -500,6 +505,11 @@ func (a *app) eraserRadius() float32 { return float32(4 + a.size.Peek()*2) }
 // --- Input --------------------------------------------------------------
 
 func (a *app) pointer(ev ui.PointerEvent) {
+	if ev.Pointer == ui.PointerTouch && ev.Time > 0 {
+		// When the screen sampled the finger, not when it is told.
+		a.sampleT = ev.Time / 1000
+		defer func() { a.sampleT = 0 }()
+	}
 	pt := a.unturn(ev.X, ev.Y)
 	if a.penHolds() && (ev.Pointer == ui.PointerTouch || ev.Kind == ui.PointerCancel) {
 		// The hand holding the pencil, down or taken by the system: it
@@ -527,7 +537,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 		case ev.Pointer == ui.PointerTouch && !a.boardMode.Peek() && a.pencilOnly.Peek() == 0 && a.fingersDown < 2:
 			// A finger draws, until a pencil is used.
 			a.touchDrawing = true
-			a.begin(pt, 0.5)
+			a.fingerBegin(pt)
 		case ev.Pointer == ui.PointerTouch, ev.Button == 2, a.spaceHeld:
 			a.panStart, a.panFar = pt, false
 			// Fingers pan (the Apple Pencil draws); so do the middle button
@@ -574,7 +584,7 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			// A finger drawing, while it is the only one: MyGo moves a press
 			// it is about to cancel off the window, or to its corner.
 			if a.touchDrawing && !a.letGoAway(ev) && a.fingersDown < 2 {
-				a.move(pt, 0.5)
+				a.fingerMove(pt)
 			}
 			return
 		}
@@ -663,6 +673,7 @@ func (a *app) hover(x, y float32) {
 // begin starts a stroke (or an erase) at pt, in the canvas's DIPs.
 func (a *app) begin(pt ui.Point, pressure float32) {
 	a.predicted = a.predicted[:0]
+	a.finger.on = false
 	if a.pickOn.Peek() {
 		a.pickMove(pt)
 		return
@@ -809,6 +820,9 @@ func (a *app) end(pt ui.Point, canceled bool) {
 	if canceled {
 		a.canvas.Repaint()
 		return
+	}
+	if a.finger.on {
+		a.finger.finish(st, a.now())
 	}
 	a.doc.Add(st)
 	a.afterChange()

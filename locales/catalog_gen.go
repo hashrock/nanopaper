@@ -1006,6 +1006,18 @@ func (msgs Messages) DrawWith() string {
 	return Catalog.Format(msgs.locale, "drawWith", nil)
 }
 
+// FingerVary says "Vary finger lines with speed"
+// in the language the app shows.
+func FingerVary() string {
+	return Catalog.Say("fingerVary", nil)
+}
+
+// FingerVary says "Vary finger lines with speed"
+// in the language of msgs.
+func (msgs Messages) FingerVary() string {
+	return Catalog.Format(msgs.locale, "fingerVary", nil)
+}
+
 // FingersAndPen says "Fingers and pen"
 // in the language the app shows.
 func FingersAndPen() string {

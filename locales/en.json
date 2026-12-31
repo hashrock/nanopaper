@@ -160,6 +160,7 @@
     }
   },
   "drawWith": "Draw with",
+  "fingerVary": "Vary finger lines with speed",
   "fingersAndPen": "Fingers and pen",
   "pencilOnly": "Apple Pencil only",
   "toolPencil": "Pencil (P)",
