@@ -195,8 +195,8 @@ func (a *app) settingsDialog() {
 	// The paper is the drawing's own.
 	ui.Effect(func() { a.setPaper(Paper(a.paper.Get())) })
 
-	ui.Effect(func() {
-		if a.syncOn.Get() {
+	ui.Watch(a.syncOn.Get, func(on, _ bool) {
+		if on {
 			a.startSync()
 		} else {
 			a.stopSync()
