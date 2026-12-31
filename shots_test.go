@@ -220,6 +220,22 @@ func TestUIShots(t *testing.T) {
 	shot(t, tt, "ui-main.png")
 	a.sizeOpen.Set(true)
 	shot(t, tt, "ui-color.png")
+	for _, c := range [][3]uint8{{225, 29, 72}, {20, 184, 166}, {250, 204, 21}, {129, 90, 213}, {64, 160, 255}, {255, 150, 190}, {90, 60, 40}, {180, 220, 90}, {20, 60, 90}} {
+		a.pickOwn(c)
+		a.saveColor()
+	}
+	a.mixOpen.Set(true)
+	for range 40 {
+		tt.Frame()
+	}
+	shot(t, tt, "ui-mixer.png")
+	a.mixOpen.Set(false)
+	a.startPicking()
+	tt.Frame()
+	a.begin(ui.Point{X: 220, Y: 200}, 1)
+	shot(t, tt, "ui-pick.png")
+	a.end(ui.Point{}, true)
+	a.stopPicking()
 	a.sizeOpen.Set(false)
 	a.layersOpen.Set(true)
 	shot(t, tt, "ui-layers.png")

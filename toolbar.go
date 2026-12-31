@@ -130,26 +130,35 @@ func (a *app) controls(toolsRight bool) {
 		} {
 			iconButton(t.icon, t.name()).
 				Checked(func() bool { return Tool(a.tool.Get()) == t.tool }).
-				OnClick(func() { a.tool.Set(int(t.tool)) })
+				OnClick(func() { a.stopPicking(); a.tool.Set(int(t.tool)) })
 		}
 		ui.Box().Style(rule)
 		// In a box of its own, that the size shows beside it as it changes.
 		var size ui.Element
 		ui.Box().Style(s.Position(s.Relative)).Children(func() {
 			size = ui.Button("").Label(locales.Size()).Tooltip(locales.SizeKey()).Style(openBtn).
-				Checked(sizeOpen).
-				OnClick(func() { sizeOpen.Set(!sizeOpen.Peek()) }).
+				Checked(func() bool { return sizeOpen.Get() || a.pickOn.Get() }).
+				OnClick(func() {
+					if a.pickOn.Peek() {
+						a.stopPicking()
+						return
+					}
+					sizeOpen.Set(!sizeOpen.Peek())
+				}).
 				Children(func() {
 					// The color drawn with, as a dot; the size shows in the
-					// popover, and a moment as it changes (sizeFlash).
+					// popover, and a moment as it changes (sizeFlash). The
+					// eyedropper, while it waits for a press.
+					ui.Icon(iconPipette).Hidden(func() bool { return !a.pickOn.Get() })
 					ui.Box().Style(s.Width(14), s.Height(14), s.Radius(99),
 						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.15)),
-						s.Dynamic(func() s.Attr { return s.Background(swatchColor(a.color.Get())) }))
+						s.Dynamic(func() s.Attr { return s.Background(opaque(a.colorShown())) })).
+						Hidden(a.pickOn)
 				})
 			a.sizeFlash(sizeSide, sizeOpen)
 		})
 		a.popover(size, sizeOpen, func(p ui.Element) {
-			p.Style(s.Padding(12), s.Gap(12), s.Width(268))
+			p.Style(s.Padding(12), s.Gap(12), s.Width(273), s.Overflow(s.Scroll))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Size()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
@@ -162,7 +171,7 @@ func (a *app) controls(toolsRight bool) {
 					Label(locales.PencilTexture()).Style(s.Height(32), s.Grow(1))
 			})
 			ui.Box().Style(rule, s.Width(s.Fill), s.Margin(0))
-			a.paletteGrid()
+			a.colorPanel()
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
 		a.layersButton(sizeSide)
 		if a.touchscreen {

@@ -119,5 +119,17 @@
   "addLayer": "レイヤーを追加",
   "layerUp": "レイヤーを上へ",
   "layerDown": "レイヤーを下へ",
-  "deleteLayer": "レイヤーを削除"
+  "deleteLayer": "レイヤーを削除",
+  "mixColor": "色を作る",
+  "pickColor": "スポイト",
+  "pickColorKey": "絵から色を取る (I)",
+  "savedColors": "登録した色",
+  "savedColorN": "登録した色 {n}",
+  "saveColor": "今の色を登録",
+  "unsaveColor": "今の色を登録から外す",
+  "noSavedColors": "作った色を ＋ で登録できます",
+  "colorShade": "鮮やかさと明るさ",
+  "colorShadeValue": "鮮やかさ {s}%、明るさ {b}%",
+  "colorHue": "色相",
+  "colorCode": "カラーコード"
 }

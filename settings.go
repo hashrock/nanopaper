@@ -39,6 +39,10 @@ type settings struct {
 	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// Color is the palette's color drawn with (color.go).
 	Color int `json:"color,omitempty"`
+	// Own is the user's own color, drawn with while Color is ownColor, and
+	// Saved those saved.
+	Own   *[3]uint8  `json:"ownColor,omitempty"`
+	Saved [][3]uint8 `json:"savedColors,omitempty"`
 	// Fade is what the opacity drawn with takes away (opacity.go).
 	Fade float32 `json:"fade,omitempty"`
 	// PenCurve shapes the pen's pressure (pencurve.go), none for the standard.
@@ -75,6 +79,11 @@ func (a *app) settingsNow() settings {
 	if c := a.penCurve.Peek(); c != curveStandard {
 		curve = &c
 	}
+	var own *[3]uint8
+	if a.color.Peek() == ownColor {
+		c := a.own.Peek()
+		own = &c
+	}
 	return settings{
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
@@ -89,6 +98,8 @@ func (a *app) settingsNow() settings {
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
 		Color:        a.color.Peek(),
+		Own:          own,
+		Saved:        a.saved.Peek(),
 		Fade:         fadeOf(a.opacity.Peek()),
 		PenCurve:     curve,
 	}
@@ -131,6 +142,10 @@ func (a *app) applySettings(st settings) {
 	if st.Color >= 0 && st.Color < len(palette) {
 		a.color.Set(st.Color)
 	}
+	if st.Color == ownColor && st.Own != nil {
+		a.showOwn(*st.Own)
+	}
+	a.saved.Set(st.Saved[:min(len(st.Saved), savedMost)])
 	if p := percentOf(st.Fade); p >= opacityLeast && p <= 100 {
 		a.opacity.Set(p)
 	}

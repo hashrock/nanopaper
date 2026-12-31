@@ -4,6 +4,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -50,6 +51,14 @@ type app struct {
 	size *ui.Signal[float64]
 	// color is the palette's color drawn with (color.go).
 	color *ui.Signal[int]
+	// own is the color drawn with while color is ownColor, saved those the
+	// user keeps, and mixOpen shows what makes one (mixer.go).
+	own     *ui.Signal[[3]uint8]
+	saved   *ui.Signal[[][3]uint8]
+	mixOpen *ui.Signal[bool]
+	// pickOn: the next press on the canvas, pick, takes its color (pick.go).
+	pickOn *ui.Signal[bool]
+	pick   picking
 	// opacity is the opacity drawn with, and layerOpacity that of the layer
 	// drawn on, of 100; fadeFrom is the layers before its slider was dragged,
 	// while it is (opacity.go).
@@ -223,6 +232,10 @@ func newApp() *app {
 		tool:         ui.NewSignal(int(ToolPencil)),
 		size:         ui.NewSignal(3.0),
 		color:        ui.NewSignal(0),
+		own:          ui.NewSignal(palette[0]),
+		saved:        ui.NewSignalFunc([][3]uint8(nil), slices.Equal),
+		mixOpen:      ui.NewSignal(false),
+		pickOn:       ui.NewSignal(false),
 		opacity:      ui.NewSignal(100.0),
 		layerOpacity: ui.NewSignal(100.0),
 		layer:        ui.NewSignal(0),
@@ -278,10 +291,11 @@ func (a *app) layout() {
 			in := safe.Get()
 			return s.Of(s.Top(-in.Top), s.Right(-in.Right), s.Bottom(-in.Bottom), s.Left(-in.Left))
 		}), s.Dynamic(func() s.Attr {
-			switch Tool(a.tool.Get()) {
-			case ToolEraser:
+			switch t := Tool(a.tool.Get()); {
+			case a.pickOn.Get():
+			case t == ToolEraser:
 				return s.Cursor(s.CursorNone)
-			case ToolSelect:
+			case t == ToolSelect:
 				return s.Cursor(s.CursorDefault)
 			}
 			return s.Cursor(s.CursorCrosshair)
@@ -313,6 +327,10 @@ func (a *app) layout() {
 						return true
 					}
 				case ui.KeyEscape:
+					if a.pickOn.Peek() {
+						a.stopPicking()
+						return true
+					}
 					if a.boardMode.Peek() {
 						if a.boardSel.Peek() >= 0 {
 							a.boardSel.Set(-1)
@@ -363,6 +381,7 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyE, func() { a.tool.Set(int(ToolEraser)) })
 	ui.Shortcut(0, ui.KeyV, func() { a.tool.Set(int(ToolSelect)) })
 	ui.Shortcut(0, ui.KeyG, func() { a.tool.Set(int(ToolFill)) })
+	ui.Shortcut(0, ui.KeyI, a.startPicking)
 	ui.Shortcut(0, ui.KeyF, func() {
 		if a.boardMode.Peek() {
 			a.stopBoards()
@@ -375,6 +394,8 @@ func (a *app) layout() {
 	ui.Shortcut(0, ui.KeyBracketLeft, func() { a.size.Update(func(v float64) float64 { return max(0.5, v/1.25) }) })
 	ui.Shortcut(0, ui.KeyBracketRight, func() { a.size.Update(func(v float64) float64 { return min(24, v*1.25) }) })
 
+	// A tool chosen puts the eyedropper away.
+	ui.Watch(a.tool.Get, func(_, _ int) { a.stopPicking() })
 	// The tool before, for a double tap on the pencil.
 	ui.Effect(func() {
 		if t := Tool(a.tool.Get()); t != a.lastTool {
@@ -464,7 +485,9 @@ func (a *app) paintOver(p *ui.Painter, r ui.Rect) {
 	a.paintBoards(p, r)
 	a.paintSelection(p, r)
 
-	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser {
+	a.paintPick(p, r)
+
+	if a.showEraser && Tool(a.tool.Peek()) == ToolEraser && !a.pickOn.Peek() {
 		var c ui.Path
 		c.Circle(r.X-a.turnOff.X+a.eraserAt.X, r.Y-a.turnOff.Y+a.eraserAt.Y, a.eraserRadius())
 		p.StrokePath(&c, 1, s.RGBA(0, 0, 0, 0.5))
@@ -494,6 +517,10 @@ func (a *app) pointer(ev ui.PointerEvent) {
 			a.fingerOnCanvas = true
 		}
 		switch {
+		case ev.Pointer == ui.PointerTouch && a.pickOn.Peek() && a.fingersDown < 2:
+			// The eyedropper is a finger's too, even where the pencil draws.
+			a.touchDrawing = true
+			a.begin(pt, 0.5)
 		case ev.Pointer == ui.PointerTouch && a.boardMode.Peek() && a.fingersDown < 2 && a.boardHit(pt).kind != hitNone:
 			// A finger on a page, or the handles of the one selected, edits it.
 			a.begin(pt, 0.5)
@@ -636,6 +663,10 @@ func (a *app) hover(x, y float32) {
 // begin starts a stroke (or an erase) at pt, in the canvas's DIPs.
 func (a *app) begin(pt ui.Point, pressure float32) {
 	a.predicted = a.predicted[:0]
+	if a.pickOn.Peek() {
+		a.pickMove(pt)
+		return
+	}
 	if a.boardMode.Peek() {
 		a.boardBegin(pt)
 		return
@@ -678,11 +709,15 @@ func (a *app) newStroke() *Stroke {
 	case a.pencilSmooth.Peek() == 1:
 		st.Brush = BrushPencilSmoothFaint
 	}
-	st.Color, st.Fade = colorOf(a.color.Peek(), st.Brush), fadeOf(a.opacity.Peek())
+	st.Color, st.Fade = a.colorFor(st.Brush), fadeOf(a.opacity.Peek())
 	return st
 }
 
 func (a *app) move(pt ui.Point, pressure float32) {
+	if a.pick.down {
+		a.pickMove(pt)
+		return
+	}
 	if a.bd.on {
 		a.boardMove(pt)
 		return
@@ -725,6 +760,10 @@ func (a *app) addSample(pt ui.Point, pressure float32) {
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
+	if a.pick.down {
+		a.pickEnd(canceled)
+		return
+	}
 	if a.bd.on {
 		a.boardEnd(pt, canceled)
 		return
