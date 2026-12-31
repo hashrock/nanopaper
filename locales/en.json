@@ -166,7 +166,7 @@
   "taperIn": "Start taper",
   "taperOut": "End taper",
   "speedVary": "Speed effect",
-  "steady": "Smoothing after",
+  "steady": "Stabilization",
   "backToStandard": "Reset to standard",
   "fingersAndPen": "Fingers and pen",
   "pencilOnly": "Apple Pencil only",

@@ -87,7 +87,7 @@
   "taperIn": "入りの長さ",
   "taperOut": "抜きの長さ",
   "speedVary": "速さの強弱",
-  "steady": "離した後の補正",
+  "steady": "手ぶれ補正",
   "backToStandard": "標準に戻す",
   "fingersAndPen": "指とペン",
   "pencilOnly": "Apple Pencil のみ",

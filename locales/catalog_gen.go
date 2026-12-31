@@ -1078,13 +1078,13 @@ func (msgs Messages) SpeedVary() string {
 	return Catalog.Format(msgs.locale, "speedVary", nil)
 }
 
-// Steady says "Smoothing after"
+// Steady says "Stabilization"
 // in the language the app shows.
 func Steady() string {
 	return Catalog.Say("steady", nil)
 }
 
-// Steady says "Smoothing after"
+// Steady says "Stabilization"
 // in the language of msgs.
 func (msgs Messages) Steady() string {
 	return Catalog.Format(msgs.locale, "steady", nil)

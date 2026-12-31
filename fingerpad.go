@@ -141,7 +141,7 @@ func (a *app) fingerPadPointer(ev ui.PointerEvent) {
 const padMost = 40
 
 // paintFingerPad paints what was tried with the pen or the pencil chosen;
-// before that, faintly, a wave and a few flicks.
+// before that, faintly, a wave, a shaky line and a few flicks.
 func (a *app) paintFingerPad(p *ui.Painter, r ui.Rect) {
 	tried, faint := a.fingerPad.tried, false
 	if len(tried) == 0 {
@@ -166,8 +166,8 @@ func (a *app) paintFingerPad(p *ui.Painter, r ui.Rect) {
 	})
 }
 
-// fingerSample is what the pad shows with nothing tried: a wave a trembling
-// finger draws, and flicks, on a pad of w × h.
+// fingerSample is what the pad shows with nothing tried: a wave, a line of a
+// hand that shakes, and flicks, on a pad of w × h.
 func fingerSample(w, h float32) []fingerTry {
 	const hz = 120
 	draw := func(secs float64, at func(u float64) (x, y float64)) fingerTry {
@@ -185,7 +185,10 @@ func fingerSample(w, h float32) []fingerTry {
 	out := []fingerTry{draw(1.3, func(u float64) (float64, float64) {
 		// Slower at the turns of the wave, as a hand is.
 		v := u - math.Sin(u*8*math.Pi)/(16*math.Pi)
-		return 24 + (fw*0.62-24)*v, fh*0.56 - fh*0.24*math.Sin(v*4*math.Pi) + 0.8*math.Sin(u*1.3*2*math.Pi*9)
+		return 24 + (fw*0.62-24)*v, fh*0.45 - fh*0.2*math.Sin(v*4*math.Pi)
+	}), draw(1.6, func(u float64) (float64, float64) {
+		t := u * 1.6 * 2 * math.Pi
+		return 24 + (fw*0.62-24)*u, fh*0.83 + 1.6*math.Sin(t*5) + 1.1*math.Sin(t*8.3+1)
 	})}
 	for i := range 5 {
 		x := fw*0.7 + float64(i)*16

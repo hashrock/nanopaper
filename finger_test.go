@@ -227,7 +227,7 @@ func TestSettle(t *testing.T) {
 	}
 	l0, l1, l2 := loop(0), loop(100), loop(200)
 	t.Logf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
-	if l1 < l0*0.98 || l2 < l0*0.9 {
+	if l1 < l0*0.97 || l2 < l0*0.8 {
 		t.Errorf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
 	}
 
@@ -248,13 +248,59 @@ func TestSettle(t *testing.T) {
 		}
 		return y
 	}
-	if y0, y2 := tip(0), tip(200); y2 < y0-1 {
+	if y0, y2 := tip(0), tip(200); y2 < y0-1.5 {
 		t.Errorf("a corner at %.1f goes back to %.1f", y0, y2)
 	}
 
 	st := traced(feelStandard, 0.5, func(t float64) (float64, float64) { return 400 * t, 30 * math.Sin(6*t) })
 	if p, q := st.Pts[0], st.Pts[len(st.Pts)-1]; p.X != 0 || p.Y != 0 || math.Abs(float64(q.X-200)) > 0.4 {
 		t.Errorf("the ends moved: %v, %v", p, q)
+	}
+}
+
+// TestFingerSteady: the more a finger is steadied, the less its shake shows
+// already as it draws, and at 0 the line goes where the finger does; lifted,
+// it ends where the finger was, with no gap.
+func TestFingerSteady(t *testing.T) {
+	a := fingerApp()
+	b := a.canvas.Bounds()
+	draw := func(steady float64) (live float64, st *Stroke) {
+		a.setFeel(fingerFeel{In: 100, Out: 100, Vary: 100, Steady: steady})
+		ev := func(k ui.PointerEventKind, x, y, t float64) {
+			a.pointer(ui.PointerEvent{Kind: k, X: float32(x) - b.X, Y: float32(y) - b.Y, Pointer: ui.PointerTouch, Time: 1000 * (50 + t)})
+		}
+		ev(ui.PointerPress, 100, 300, 0)
+		x, y, at := 0.0, 0.0, 0.0
+		for i := 1; i <= 240; i++ {
+			at = float64(i) / 120
+			x, y = 100+300*at, 300+1.5*math.Sin(2*math.Pi*6*at)
+			ev(ui.PointerMove, x, y, at)
+		}
+		_, mid := a.view.ToWorld(0, 300-b.Y)
+		sum := 0.0
+		for _, p := range a.cur.Pts {
+			sum += float64((p.Y - mid) * (p.Y - mid))
+		}
+		live = math.Sqrt(sum / float64(len(a.cur.Pts)))
+		ev(ui.PointerRelease, x, y, at)
+		st = a.doc.Strokes[len(a.doc.Strokes)-1]
+		wx, wy := a.view.ToWorld(float32(x)-b.X, float32(y)-b.Y)
+		if d := gap(st.Pts[len(st.Pts)-1], Point{X: wx, Y: wy}); d > 0.4 {
+			t.Errorf("at %v%% it ends %.1f off the finger", steady, d)
+		}
+		for i := 1; i < len(st.Pts); i++ {
+			if d := gap(st.Pts[i-1], st.Pts[i]); d > 8 {
+				t.Errorf("at %v%% a gap of %.1f at sample %d of %d", steady, d, i, len(st.Pts))
+			}
+		}
+		return live, st
+	}
+	l0, _ := draw(0)
+	l1, _ := draw(100)
+	l2, _ := draw(200)
+	t.Logf("shaking by %.2f, %.2f, %.2f as it draws", l0, l1, l2)
+	if l0 < 1 || l1 > l0*0.97 || l2 > l1*0.7 {
+		t.Errorf("shaking by %.2f, %.2f, %.2f as it draws at 0, 100 and 200%%", l0, l1, l2)
 	}
 }
 

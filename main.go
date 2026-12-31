@@ -701,6 +701,7 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 	a.showActiveLayer()
 	st := a.newStroke()
 	st.Layer = a.activeLayer()
+	a.smooth = smoother{}
 	a.smooth.reset(pt, a.now())
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	st.Pts = append(st.Pts, Point{x, y, pressure})

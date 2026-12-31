@@ -18,9 +18,10 @@ import (
 // time, tapers long, a slow line hardly at all, and one that stops before
 // the finger lifts ends blunt.
 //
-// As the finger lifts the whole stroke is known, and is evened with what
-// came after each sample as well as before (settle), which no filter can as
-// it is drawn without trailing behind.
+// A finger's shake is smoothed out as it draws (smooth.go), by as much as is
+// set, and trails behind by as much. As the finger lifts the whole stroke is
+// known: it is drawn anew along where the finger went, evened with what came
+// after each sample as well as before (settle), which trails behind nothing.
 //
 // How much of each is set, on paper to try it on (fingerpad.go).
 
@@ -33,6 +34,7 @@ const (
 	fingerIn    = 0.06 // seconds the start takes to come to its pressure
 	fingerOut   = 0.08 // seconds the end takes to leave it
 	fingerStill = 1    // DIPs a finger strays standing still
+	fingerCrawl = 50   // DIPs a second, the slowest the line trails a finger at
 	fingerDot   = 4    // DIPs: a stroke that went no further is a dot
 	steadyPress = 0.5  // the pressure of a dot, and of what has none
 
@@ -43,20 +45,20 @@ const (
 	fingerHeadEase = 0.12
 	fingerHeadFor  = 0.15
 
-	settleTime   = 0.025 // seconds about a sample it is evened over
-	settleLength = 15    // and DIPs, however fast
+	settleTime   = 0.028 // seconds about a sample it is evened over
+	settleLength = 15    // and DIPs, however fast, further from 100% on
 	settleTrim   = 3     // DIPs at each end the finger lands and leaves in
 	cornerReach  = 6     // DIPs to each side a corner is told by
 	cornerTurn   = 75    // degrees it turns, at least
 )
 
 // fingerFeel is how a finger's lines come out, in percent of the standard:
-// all 0 leaves them as the finger draws, even and blunt.
+// all 0 leaves them as the finger goes, even and blunt.
 type fingerFeel struct {
 	In     float64 `json:"in"`     // how long the start tapers
 	Out    float64 `json:"out"`    // how long the end does
 	Vary   float64 `json:"vary"`   // how much the speed changes them
-	Steady float64 `json:"steady"` // how much they are evened once drawn
+	Steady float64 `json:"steady"` // how much the hand's shake is taken out
 }
 
 const feelMost = 200
@@ -92,6 +94,9 @@ type fingerLine struct {
 	going        bool
 	// times are when each sample of the stroke was taken.
 	times []float64
+	// path is where the finger went, in world units, and when.
+	path      []Point
+	pathTimes []float64
 }
 
 type fingerAt struct {
@@ -102,7 +107,7 @@ type fingerAt struct {
 
 // start starts a stroke at pt, at t seconds, and returns its pressure.
 func (f *fingerLine) start(feel fingerFeel, pt ui.Point, t float64) float32 {
-	*f = fingerLine{on: true, feel: feel, speed: fingerHead, trail: append(f.trail[:0], fingerAt{pt, t, 0}), still: pt, moved: t, times: append(f.times[:0], t)}
+	*f = fingerLine{on: true, feel: feel, speed: fingerHead, trail: append(f.trail[:0], fingerAt{pt, t, 0}), still: pt, moved: t, times: append(f.times[:0], t), path: f.path[:0], pathTimes: f.pathTimes[:0]}
 	return f.press(t)
 }
 
@@ -118,8 +123,17 @@ func (f *fingerLine) press(t float64) float32 {
 	return float32(p)
 }
 
-// next is the pressure at pt, where the finger is at t seconds.
-func (f *fingerLine) next(pt ui.Point, t float64) float32 {
+// smoother is the filter of a stroke that starts at pt, at t seconds.
+func (f fingerFeel) smoother(pt ui.Point, t float64) smoother {
+	sm := smoother{steady: f.Steady / 100, raw: f.Steady == 0}
+	sm.reset(pt, t)
+	return sm
+}
+
+// next is the pressure at at, where the line is as the finger is at pt at t
+// seconds: the line trails behind, and at is where the finger was at the
+// time it returns too.
+func (f *fingerLine) next(pt, at ui.Point, t float64) (pressure float32, was float64) {
 	last := f.trail[len(f.trail)-1]
 	t = max(t, last.t)
 	f.trail = append(f.trail, fingerAt{pt, t, last.far + dist(last.Point, pt)})
@@ -139,7 +153,8 @@ func (f *fingerLine) next(pt ui.Point, t float64) float32 {
 		ease := fingerEase + (fingerHeadEase-fingerEase)*max(0, 1-(t-f.began)/fingerHeadFor)
 		f.speed += (1 - math.Exp(-(t-last.t)/ease)) * (v - f.speed)
 	}
-	return f.press(t)
+	was = max(t-dist(pt, at)/max(f.speed, fingerCrawl), f.times[len(f.times)-1])
+	return f.press(was), was
 }
 
 // sampled notes the time of the samples st got since.
@@ -161,15 +176,52 @@ func (f *fingerLine) finish(st *Stroke, t float64, zoom float32) {
 	}
 	// The last sample is where the finger already was when it last moved.
 	f.sampled(st, f.moved)
+	if f.feel.Steady > 0 {
+		f.retrace(st, zoom)
+	}
 	if out := min(fingerOut*f.feel.Out/100, (t-f.times[0])/2); out > 0 {
 		for i := len(st.Pts) - 1; i >= 0 && t-f.times[i] < out; i-- {
 			st.Pts[i].Pressure *= float32(taper((t - f.times[i]) / out))
 		}
 	}
-	if f.feel.Steady > 0 {
-		st.Pts, f.times = trimEnds(st.Pts, f.times, settleTrim/zoom)
-		settle(st.Pts, f.times, settleTime*f.feel.Steady/100, zoom)
+}
+
+// retrace draws st anew along where the finger went, evened, with the
+// pressures it had. The filter it was drawn with trailed behind, which cut
+// its bends short.
+func (f *fingerLine) retrace(st *Stroke, zoom float32) {
+	last := st.Pts[len(st.Pts)-1]
+	f.went(last.X, last.Y, f.moved)
+	k := f.feel.Steady / 100
+	path, times := trimEnds(f.path, f.pathTimes, settleTrim/zoom)
+	settle(path, times, settleTime*math.Pow(k, 1.5), max(1, k), zoom)
+	was, wasAt := append([]Point(nil), st.Pts...), append([]float64(nil), f.times...)
+	st.Pts, f.times = st.Pts[:0], f.times[:0]
+	i := 0
+	for n, p := range path {
+		t := times[n]
+		for i < len(was)-1 && wasAt[i+1] <= t {
+			i++
+		}
+		pr := was[i].Pressure
+		if i < len(was)-1 && t > wasAt[i] {
+			pr += (was[i+1].Pressure - pr) * float32((t-wasAt[i])/(wasAt[i+1]-wasAt[i]))
+		}
+		if n == 0 {
+			st.Pts = append(st.Pts, Point{p.X, p.Y, pr})
+		} else {
+			st.addSample(p.X, p.Y, pr, zoom)
+		}
+		f.sampled(st, t)
 	}
+}
+
+// went notes that the finger was at (x, y), in world units, at t seconds.
+func (f *fingerLine) went(x, y float32, t float64) {
+	if n := len(f.pathTimes); n > 0 {
+		t = max(t, f.pathTimes[n-1])
+	}
+	f.path, f.pathTimes = append(f.path, Point{X: x, Y: y}), append(f.pathTimes, t)
 }
 
 // trimEnds takes out the samples within d of the first and of the last,
@@ -204,10 +256,10 @@ func gap(a, b Point) float32 {
 
 // settle evens the samples pts taken at times: each comes to the mean of
 // those about it, weighed by how near they are in time, over span seconds,
-// and in place. The ends and the corners stay, and nothing is evened across
+// and in place, over wide times settleLength. The ends and the corners stay, and nothing is evened across
 // a corner. A mean alone would shrink a small loop; what it took away is
 // evened and put back, which gives back its bends but not the tremor.
-func settle(pts []Point, times []float64, span float64, zoom float32) {
+func settle(pts []Point, times []float64, span, wide float64, zoom float32) {
 	type vec struct{ x, y float64 }
 	n := len(pts)
 	src, far := make([]vec, n), make([]float64, n)
@@ -223,8 +275,8 @@ func settle(pts []Point, times []float64, span float64, zoom float32) {
 			sum, w := vs[i], 1.0
 			// As many to each side, so that none is pulled to one.
 			for k := 1; i-k >= from && i+k <= to; k++ {
-				a := math.Hypot((times[i]-times[i-k])/span, (far[i]-far[i-k])/settleLength)
-				b := math.Hypot((times[i+k]-times[i])/span, (far[i+k]-far[i])/settleLength)
+				a := math.Hypot((times[i]-times[i-k])/span, (far[i]-far[i-k])/(settleLength*wide))
+				b := math.Hypot((times[i+k]-times[i])/span, (far[i+k]-far[i])/(settleLength*wide))
 				if min(a, b) > 3 {
 					break
 				}
@@ -238,7 +290,7 @@ func settle(pts []Point, times []float64, span float64, zoom float32) {
 	}
 	once, rest, back := make([]vec, n), make([]vec, n), make([]vec, n)
 	from := 0
-	for _, to := range append(corners(pts, zoom), n-1) {
+	for _, to := range append(corners(pts, cornerReach*float32(wide)/zoom), n-1) {
 		even(src, once, from, to)
 		for i := from; i <= to; i++ {
 			rest[i] = vec{src[i].x - once[i].x, src[i].y - once[i].y}
@@ -251,9 +303,9 @@ func settle(pts []Point, times []float64, span float64, zoom float32) {
 	}
 }
 
-// corners are the samples where the line turns sharply.
-func corners(pts []Point, zoom float32) []int {
-	reach := cornerReach / zoom
+// corners are the samples where the line turns sharply, told by reach to
+// each side.
+func corners(pts []Point, reach float32) []int {
 	var at []int
 	best, last := 0.0, -1
 	for i := 1; i < len(pts)-1; i++ {
@@ -295,14 +347,16 @@ func dist(a, b ui.Point) float64 {
 // trace makes st of where a finger was, as if it drew it at a zoom of 1:
 // lifted at up seconds, or still down while that is 0.
 func (f fingerFeel) trace(st *Stroke, at []fingerAt, up float64) {
-	var sm smoother
 	var l fingerLine
 	st.Pts = []Point{{at[0].X, at[0].Y, l.start(f, at[0].Point, at[0].t)}}
-	sm.reset(at[0].Point, at[0].t)
+	sm := f.smoother(at[0].Point, at[0].t)
+	l.went(at[0].X, at[0].Y, at[0].t)
 	for _, p := range at[1:] {
-		pr, q := l.next(p.Point, p.t), sm.next(p.Point, p.t)
+		q := sm.next(p.Point, p.t)
+		pr, was := l.next(p.Point, q, p.t)
 		st.addSample(q.X, q.Y, pr, 1)
-		l.sampled(st, p.t)
+		l.sampled(st, was)
+		l.went(p.X, p.Y, p.t)
 	}
 	if up > 0 {
 		if n := len(st.Pts); n > 1 {
@@ -317,7 +371,10 @@ func (f fingerFeel) trace(st *Stroke, at []fingerAt, up float64) {
 func (a *app) fingerBegin(pt ui.Point) {
 	a.begin(pt, steadyPress)
 	if a.cur != nil {
-		a.cur.Pts[0].Pressure = a.finger.start(a.feelNow(), pt, a.now())
+		feel := a.feelNow()
+		a.smooth = feel.smoother(pt, a.now())
+		a.cur.Pts[0].Pressure = a.finger.start(feel, pt, a.now())
+		a.finger.went(a.cur.Pts[0].X, a.cur.Pts[0].Y, a.now())
 		a.cur.grow()
 	}
 }
@@ -328,6 +385,11 @@ func (a *app) fingerMove(pt ui.Point) {
 		a.move(pt, steadyPress)
 		return
 	}
-	a.move(pt, a.finger.next(pt, a.now()))
-	a.finger.sampled(a.cur, a.now())
+	at := a.smooth.next(pt, a.now())
+	pr, was := a.finger.next(pt, at, a.now())
+	a.addSample(at, pr)
+	a.finger.sampled(a.cur, was)
+	x, y := a.view.ToWorld(pt.X, pt.Y)
+	a.finger.went(x, y, a.now())
+	a.canvas.Repaint()
 }
