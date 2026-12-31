@@ -14,7 +14,7 @@ import (
 
 type fingerPad struct {
 	// feel are the settings, in percent.
-	in, out, vary, steady *ui.Signal[float64]
+	in, out, vary, steady, smooth *ui.Signal[float64]
 
 	el    ui.Element
 	tried []fingerTry
@@ -30,13 +30,13 @@ type fingerTry struct {
 
 func newFingerPad() fingerPad {
 	f := feelStandard
-	return fingerPad{in: ui.NewSignal(f.In), out: ui.NewSignal(f.Out), vary: ui.NewSignal(f.Vary), steady: ui.NewSignal(f.Steady), hasInk: ui.NewSignal(false)}
+	return fingerPad{in: ui.NewSignal(f.In), out: ui.NewSignal(f.Out), vary: ui.NewSignal(f.Vary), steady: ui.NewSignal(f.Steady), smooth: ui.NewSignal(f.Smooth), hasInk: ui.NewSignal(false)}
 }
 
 // feelNow is the feel a finger draws with.
 func (a *app) feelNow() fingerFeel {
 	p := &a.fingerPad
-	return fingerFeel{In: p.in.Peek(), Out: p.out.Peek(), Vary: p.vary.Peek(), Steady: p.steady.Peek()}
+	return fingerFeel{In: p.in.Peek(), Out: p.out.Peek(), Vary: p.vary.Peek(), Steady: p.steady.Peek(), Smooth: p.smooth.Peek()}
 }
 
 func (a *app) setFeel(f fingerFeel) {
@@ -45,6 +45,7 @@ func (a *app) setFeel(f fingerFeel) {
 	p.out.Set(f.Out)
 	p.vary.Set(f.Vary)
 	p.steady.Set(f.Steady)
+	p.smooth.Set(f.Smooth)
 	a.repaintFingerPad()
 }
 
@@ -83,7 +84,7 @@ func (a *app) fingerSettings() {
 			value *ui.Signal[float64]
 			name  string
 		}{
-			{p.in, locales.TaperIn()}, {p.out, locales.TaperOut()}, {p.vary, locales.SpeedVary()}, {p.steady, locales.Steady()},
+			{p.in, locales.TaperIn()}, {p.out, locales.TaperOut()}, {p.vary, locales.SpeedVary()}, {p.steady, locales.Steady()}, {p.smooth, locales.SmoothEdges()},
 		} {
 			a.percentSlider(r.value, r.name, r.name, 116, 0, feelMost, a.repaintFingerPad, save).
 				Style(s.Width(s.Fill))
@@ -91,7 +92,7 @@ func (a *app) fingerSettings() {
 		ui.Row().Children(func() {
 			ui.Button(locales.BackToStandard()).
 				Disabled(func() bool {
-					return fingerFeel{p.in.Get(), p.out.Get(), p.vary.Get(), p.steady.Get()} == feelStandard
+					return fingerFeel{p.in.Get(), p.out.Get(), p.vary.Get(), p.steady.Get(), p.smooth.Get()} == feelStandard
 				}).
 				OnClick(func() { a.setFeel(feelStandard); save() })
 		})

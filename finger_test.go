@@ -2,6 +2,8 @@ package main
 
 import (
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -125,7 +127,7 @@ func TestFingerEven(t *testing.T) {
 	if !even(fingerStroke(a, 120, 0.4, 0, steadySpeed(900))) {
 		t.Error("not even with all at 0")
 	}
-	want := fingerFeel{In: 0, Out: 150, Vary: 40, Steady: 200}
+	want := fingerFeel{In: 0, Out: 150, Vary: 40, Steady: 200, Smooth: 30}
 	a.setFeel(want)
 	if err := saveSettings(a.dataDir, a.settingsNow()); err != nil {
 		t.Fatal(err)
@@ -134,6 +136,15 @@ func TestFingerEven(t *testing.T) {
 	b.applySettings(loadSettings(a.dataDir))
 	if b.feelNow() != want {
 		t.Errorf("kept as %v, not %v", b.feelNow(), want)
+	}
+	// Kept by a version before there was one of them: that is the standard.
+	old := []byte(`{"finger": {"in": 37, "out": 56, "vary": 87, "steady": 200}}`)
+	if err := os.WriteFile(filepath.Join(a.dataDir, settingsName), old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.applySettings(loadSettings(a.dataDir))
+	if f := (fingerFeel{37, 56, 87, 200, 100}); b.feelNow() != f {
+		t.Errorf("kept before as %v, not %v", b.feelNow(), f)
 	}
 	b.applySettings(settings{Finger: &fingerFeel{In: 1e9}})
 	if b.feelNow() != feelStandard {
@@ -255,6 +266,60 @@ func TestSettle(t *testing.T) {
 	st := traced(feelStandard, 0.5, func(t float64) (float64, float64) { return 400 * t, 30 * math.Sin(6*t) })
 	if p, q := st.Pts[0], st.Pts[len(st.Pts)-1]; p.X != 0 || p.Y != 0 || math.Abs(float64(q.X-200)) > 0.4 {
 		t.Errorf("the ends moved: %v, %v", p, q)
+	}
+}
+
+// TestSmoothEdges: a thick line loses the bumps of its way and its width, a
+// thin one hardly any; a corner, a loop and the ends stay.
+func TestSmoothEdges(t *testing.T) {
+	line := func(size float32, smooth float64) (way, width float64) {
+		st := &Stroke{Size: size}
+		for i := range 101 {
+			x := float64(i) * 3
+			st.Pts = append(st.Pts, Point{float32(x), float32(math.Sin(x * 2 * math.Pi / 25)), 0.5 + 0.1*float32(math.Sin(x*2*math.Pi/25))})
+		}
+		if smooth > 0 {
+			smoothEdges(st, size*edgeReach*float32(smooth/100), cornerReach)
+		}
+		for _, p := range st.Pts[20:81] {
+			way, width = max(way, math.Abs(float64(p.Y))), max(width, math.Abs(float64(p.Pressure)-0.5))
+		}
+		if a, b := st.Pts[0], st.Pts[100]; a.X != 0 || b.X != 300 {
+			t.Errorf("the ends moved to %v and %v", a, b)
+		}
+		return way, width
+	}
+	for _, c := range []struct {
+		size        float32
+		least, most float64 // how much of the bumps is left
+	}{{2, 0.9, 1}, {16, 0, 0.2}} {
+		way0, width0 := line(c.size, 0)
+		way, width := line(c.size, 100)
+		t.Logf("size %v: %.2f of the way's bumps left, %.2f of the width's", c.size, way/way0, width/width0)
+		for _, left := range []float64{way / way0, width / width0} {
+			if left < c.least || left > c.most {
+				t.Errorf("size %v: %.2f of the bumps left", c.size, left)
+			}
+		}
+	}
+
+	corner := &Stroke{Size: 12}
+	for i := range 41 {
+		x := float32(i) * 4
+		corner.Pts = append(corner.Pts, Point{x, 100 - abs32(x-80)*1.25, 0.5})
+	}
+	smoothEdges(corner, 12*edgeReach, cornerReach)
+	if y := corner.Pts[20].Y; y < 99 {
+		t.Errorf("a corner at 100 goes back to %.1f", y)
+	}
+	loop := &Stroke{Size: 6}
+	for i := range 121 {
+		a := float64(i) / 60 * 2 * math.Pi
+		loop.Pts = append(loop.Pts, Point{12 * float32(math.Cos(a)), 12 * float32(math.Sin(a)), 0.5})
+	}
+	smoothEdges(loop, 6*edgeReach, cornerReach)
+	if r := math.Hypot(float64(loop.Pts[60].X), float64(loop.Pts[60].Y)); r < 11.5 {
+		t.Errorf("a loop of 12 shrinks to %.1f", r)
 	}
 }
 

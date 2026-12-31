@@ -1090,6 +1090,18 @@ func (msgs Messages) Steady() string {
 	return Catalog.Format(msgs.locale, "steady", nil)
 }
 
+// SmoothEdges says "Smoothness"
+// in the language the app shows.
+func SmoothEdges() string {
+	return Catalog.Say("smoothEdges", nil)
+}
+
+// SmoothEdges says "Smoothness"
+// in the language of msgs.
+func (msgs Messages) SmoothEdges() string {
+	return Catalog.Format(msgs.locale, "smoothEdges", nil)
+}
+
 // BackToStandard says "Reset to standard"
 // in the language the app shows.
 func BackToStandard() string {

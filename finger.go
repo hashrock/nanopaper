@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -22,6 +23,10 @@ import (
 // set, and trails behind by as much. As the finger lifts the whole stroke is
 // known: it is drawn anew along where the finger went, evened with what came
 // after each sample as well as before (settle), which trails behind nothing.
+//
+// Last, the bumps in its edges are smoothed out by how wide it is (smoothEdges):
+// a hollow that shows in a thick line is nothing in a thin one, which small
+// letters are written with.
 //
 // How much of each is set, on paper to try it on (fingerpad.go).
 
@@ -48,6 +53,7 @@ const (
 	settleTime   = 0.028 // seconds about a sample it is evened over
 	settleLength = 15    // and DIPs, however fast, further from 100% on
 	settleTrim   = 3     // DIPs at each end the finger lands and leaves in
+	edgeReach    = 0.75  // of the stroke's size, how far its edges are smoothed over
 	cornerReach  = 6     // DIPs to each side a corner is told by
 	cornerTurn   = 75    // degrees it turns, at least
 )
@@ -59,14 +65,27 @@ type fingerFeel struct {
 	Out    float64 `json:"out"`    // how long the end does
 	Vary   float64 `json:"vary"`   // how much the speed changes them
 	Steady float64 `json:"steady"` // how much the hand's shake is taken out
+	Smooth float64 `json:"smooth"` // how much its edges are smoothed
 }
 
 const feelMost = 200
 
-var feelStandard = fingerFeel{100, 100, 100, 100}
+var feelStandard = fingerFeel{100, 100, 100, 100, 100}
+
+// UnmarshalJSON leaves what is not told, as by a version before it was, at
+// the standard.
+func (f *fingerFeel) UnmarshalJSON(b []byte) error {
+	type plain fingerFeel
+	p := plain(feelStandard)
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*f = fingerFeel(p)
+	return nil
+}
 
 func (f fingerFeel) valid() bool {
-	for _, v := range []float64{f.In, f.Out, f.Vary, f.Steady} {
+	for _, v := range []float64{f.In, f.Out, f.Vary, f.Steady, f.Smooth} {
 		if !(v >= 0 && v <= feelMost) {
 			return false
 		}
@@ -178,6 +197,9 @@ func (f *fingerLine) finish(st *Stroke, t float64, zoom float32) {
 	f.sampled(st, f.moved)
 	if f.feel.Steady > 0 {
 		f.retrace(st, zoom)
+	}
+	if f.feel.Smooth > 0 {
+		smoothEdges(st, st.Size*edgeReach*float32(f.feel.Smooth/100), cornerReach/zoom)
 	}
 	if out := min(fingerOut*f.feel.Out/100, (t-f.times[0])/2); out > 0 {
 		for i := len(st.Pts) - 1; i >= 0 && t-f.times[i] < out; i-- {
@@ -298,6 +320,74 @@ func settle(pts []Point, times []float64, span, wide float64, zoom float32) {
 		even(rest, back, from, to)
 		for i := from + 1; i < to; i++ {
 			pts[i].X, pts[i].Y = float32(once[i].x+back[i].x), float32(once[i].y+back[i].y)
+		}
+		from = to
+	}
+}
+
+// smoothEdges evens where st goes and how wide it is along its length, over
+// span: what is much smaller than that goes from its edges. The ends and the
+// corners stay, told by at least reach to each side, and what a bend loses
+// comes back, as in settle.
+func smoothEdges(st *Stroke, span, reach float32) {
+	n := len(st.Pts)
+	far := make([]float64, n)
+	for i := 1; i < n; i++ {
+		far[i] = far[i-1] + float64(gap(st.Pts[i-1], st.Pts[i]))
+	}
+	type vec [3]float64
+	even := func(vs, out []vec, from, to int) {
+		for i := from; i <= to; i++ {
+			// Less towards the ends, which stay.
+			s := min(float64(span), (far[i]-far[from])/2, (far[to]-far[i])/2)
+			if s <= 0 {
+				out[i] = vs[i]
+				continue
+			}
+			var sum vec
+			var w float64
+			add := func(j int) bool {
+				d := (far[j] - far[i]) / s
+				if math.Abs(d) > 3 {
+					return false
+				}
+				// By the length it stands for, however close the samples.
+				g := math.Exp(-d*d/2) * (far[min(j+1, to)] - far[max(j-1, from)])
+				for c := range sum {
+					sum[c] += g * vs[j][c]
+				}
+				w += g
+				return true
+			}
+			for j := i; j >= from && add(j); j-- {
+			}
+			for j := i + 1; j <= to && add(j); j++ {
+			}
+			if w <= 0 {
+				out[i] = vs[i]
+				continue
+			}
+			for c := range sum {
+				out[i][c] = sum[c] / w
+			}
+		}
+	}
+	src, once, rest, back := make([]vec, n), make([]vec, n), make([]vec, n), make([]vec, n)
+	for i, p := range st.Pts {
+		src[i] = vec{float64(p.X), float64(p.Y), float64(p.Pressure)}
+	}
+	from := 0
+	for _, to := range append(corners(st.Pts, max(reach, span)), n-1) {
+		even(src, once, from, to)
+		for i := from; i <= to; i++ {
+			for c := range rest[i] {
+				rest[i][c] = src[i][c] - once[i][c]
+			}
+		}
+		even(rest, back, from, to)
+		for i := from + 1; i < to; i++ {
+			st.Pts[i] = Point{float32(once[i][0] + back[i][0]), float32(once[i][1] + back[i][1]),
+				float32(min(max(once[i][2]+back[i][2], 0), 1))}
 		}
 		from = to
 	}
