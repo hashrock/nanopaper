@@ -52,6 +52,8 @@
   "drawingActions": "「{name}」の操作",
   "open": "開く…",
   "settings": "設定",
+  "hideUI": "UIを隠す",
+  "showUI": "UIを表示 (Tab)",
   "settingsMenu": "設定…",
   "toolbarSide": "ツールバーの位置",
   "left": "左",

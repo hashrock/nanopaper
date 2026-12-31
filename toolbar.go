@@ -271,6 +271,7 @@ func (a *app) actions(narrow bool, pagesOpen *ui.Signal[bool]) {
 			m.Item(locales.Pages()).OnClick(func() { pagesOpen.Set(true) })
 			m.Separator()
 		}
+		m.Item(locales.HideUI()).Shortcut(0, ui.KeyTab).OnClick(a.hideUI)
 		m.Item(locales.SettingsMenu()).Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
 		m.Separator()
 		m.Item(locales.ClearAll()).Danger().OnClick(func() {

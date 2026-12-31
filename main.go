@@ -86,7 +86,9 @@ type app struct {
 	sel selection
 
 	// toolSide is where the tools are: 0 at the left, 1 at the right.
-	toolSide     *ui.Signal[int]
+	toolSide *ui.Signal[int]
+	// uiHidden: the controls are hidden (hide.go).
+	uiHidden     *ui.Signal[bool]
 	settingsOpen *ui.Signal[bool]
 	settingsTab  *ui.Signal[int]
 	// penCurve shapes the pen's pressure, curve is its dialog and penRaw
@@ -282,6 +284,7 @@ func newApp() *app {
 		exporting: ui.NewSignal(""),
 
 		toolSide:     ui.NewSignal(0),
+		uiHidden:     ui.NewSignal(false),
 		settingsOpen: ui.NewSignal(false),
 		syncOn:       ui.NewSignal(false),
 		syncText:     ui.NewSignal(""),
@@ -368,6 +371,10 @@ func (a *app) layout() {
 						a.clearSelection()
 						return true
 					}
+					if a.uiHidden.Peek() {
+						a.showUI()
+						return true
+					}
 				}
 				return false
 			}).
@@ -379,9 +386,12 @@ func (a *app) layout() {
 				return false
 			})
 
-		ui.Show(func() bool { return a.toolSide.Get() == 1 },
-			func() { a.controls(true) },
-			func() { a.controls(false) })
+		ui.Show(a.uiHidden, a.showButton, func() {
+			ui.Show(func() bool { return a.toolSide.Get() == 1 },
+				func() { a.controls(true) },
+				func() { a.controls(false) })
+		})
+		a.hiding()
 		a.settingsDialog()
 		a.curveDialog()
 		a.boardBar()
@@ -1056,12 +1066,13 @@ func (a *app) pencilTap(act pencil.PencilAction) {
 			a.tool.Set(int(a.prevTool))
 		}
 	case pencil.ActionShowPalette, pencil.ActionShowInk:
+		a.showUI()
 		a.sizeOpen.Set(!a.sizeOpen.Peek())
 	}
 }
 
 // fingerTap is fingers tapping together: two undo, three redo, as in
-// drawing apps. The fingers panned or pinched the view a little on the
+// drawing apps, and four hide the controls or show them. The fingers panned or pinched the view a little on the
 // way: it goes back to where it was as they touched.
 func (a *app) fingerTap(fingers int) {
 	if a.touchView != nil {
@@ -1075,6 +1086,10 @@ func (a *app) fingerTap(fingers int) {
 		a.undo()
 	case 3:
 		a.redo()
+	case 4:
+		if !a.penHolds() { // the hand holding the pencil taps nothing
+			a.toggleUI()
+		}
 	}
 }
 

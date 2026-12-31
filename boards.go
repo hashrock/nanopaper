@@ -42,6 +42,7 @@ const pageFlowCount = 3
 // selected by a tap, moved by a drag, sized by its handles, and a drag
 // off the pages (with the pencil or the mouse) makes one.
 func (a *app) startBoards() {
+	a.showUI() // the way out is there
 	a.clearSelection()
 	a.boardMode.Set(true)
 	a.canvas.Repaint()

@@ -658,6 +658,30 @@ func (msgs Messages) Settings() string {
 	return Catalog.Format(msgs.locale, "settings", nil)
 }
 
+// HideUI says "Hide Interface"
+// in the language the app shows.
+func HideUI() string {
+	return Catalog.Say("hideUI", nil)
+}
+
+// HideUI says "Hide Interface"
+// in the language of msgs.
+func (msgs Messages) HideUI() string {
+	return Catalog.Format(msgs.locale, "hideUI", nil)
+}
+
+// ShowUI says "Show Interface (Tab)"
+// in the language the app shows.
+func ShowUI() string {
+	return Catalog.Say("showUI", nil)
+}
+
+// ShowUI says "Show Interface (Tab)"
+// in the language of msgs.
+func (msgs Messages) ShowUI() string {
+	return Catalog.Format(msgs.locale, "showUI", nil)
+}
+
 // SettingsMenu says "Settings…"
 // in the language the app shows.
 func SettingsMenu() string {

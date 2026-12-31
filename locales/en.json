@@ -118,6 +118,8 @@
   },
   "open": "Open…",
   "settings": "Settings",
+  "hideUI": "Hide Interface",
+  "showUI": "Show Interface (Tab)",
   "settingsMenu": "Settings…",
   "toolbarSide": "Toolbar position",
   "left": "Left",
