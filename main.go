@@ -1024,7 +1024,9 @@ func (a *app) startPencil() {
 	}
 	a.tracker = t
 	a.touchscreen = true
-	a.newFolder = cloud.NewFolder
+	if cloudReady {
+		a.newFolder = cloud.NewFolder
+	}
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
 	a.fingerW = t.WatchFingers(a.fingers)
