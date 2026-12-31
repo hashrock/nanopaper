@@ -141,5 +141,12 @@
   "colorShade": "鮮やかさと明るさ",
   "colorShadeValue": "鮮やかさ {s}%、明るさ {b}%",
   "colorHue": "色相",
-  "colorCode": "カラーコード"
+  "colorCode": "カラーコード",
+  "iCloudSync": "iCloudと同期",
+  "iCloudNote": "オフの間、絵はこの端末の中だけに保存します。",
+  "iCloudSyncing": "同期中…",
+  "iCloudSynced": "{time} に同期しました",
+  "iCloudUnavailable": "iCloudを使えません。サインインと、iCloud Driveがオンかを確かめてください。",
+  "iCloudFailed": "同期できない絵がありました。少ししてからやり直します。",
+  "conflictName": "{name}（別の版）"
 }

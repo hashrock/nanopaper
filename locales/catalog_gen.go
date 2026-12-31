@@ -1737,3 +1737,87 @@ func ColorCode() string {
 func (msgs Messages) ColorCode() string {
 	return Catalog.Format(msgs.locale, "colorCode", nil)
 }
+
+// ICloudSync says "Sync with iCloud"
+// in the language the app shows.
+func ICloudSync() string {
+	return Catalog.Say("iCloudSync", nil)
+}
+
+// ICloudSync says "Sync with iCloud"
+// in the language of msgs.
+func (msgs Messages) ICloudSync() string {
+	return Catalog.Format(msgs.locale, "iCloudSync", nil)
+}
+
+// ICloudNote says "Off: drawings stay on this device only."
+// in the language the app shows.
+func ICloudNote() string {
+	return Catalog.Say("iCloudNote", nil)
+}
+
+// ICloudNote says "Off: drawings stay on this device only."
+// in the language of msgs.
+func (msgs Messages) ICloudNote() string {
+	return Catalog.Format(msgs.locale, "iCloudNote", nil)
+}
+
+// ICloudSyncing says "Syncing…"
+// in the language the app shows.
+func ICloudSyncing() string {
+	return Catalog.Say("iCloudSyncing", nil)
+}
+
+// ICloudSyncing says "Syncing…"
+// in the language of msgs.
+func (msgs Messages) ICloudSyncing() string {
+	return Catalog.Format(msgs.locale, "iCloudSyncing", nil)
+}
+
+// ICloudSynced says "Synced at {time}"
+// in the language the app shows.
+func ICloudSynced(time_ string) string {
+	return Catalog.Say("iCloudSynced", map[string]any{"time": time_})
+}
+
+// ICloudSynced says "Synced at {time}"
+// in the language of msgs.
+func (msgs Messages) ICloudSynced(time_ string) string {
+	return Catalog.Format(msgs.locale, "iCloudSynced", map[string]any{"time": time_})
+}
+
+// ICloudUnavailable says "iCloud isn’t available. Check that you’re signed in and iCloud Drive is on."
+// in the language the app shows.
+func ICloudUnavailable() string {
+	return Catalog.Say("iCloudUnavailable", nil)
+}
+
+// ICloudUnavailable says "iCloud isn’t available. Check that you’re signed in and iCloud Drive is on."
+// in the language of msgs.
+func (msgs Messages) ICloudUnavailable() string {
+	return Catalog.Format(msgs.locale, "iCloudUnavailable", nil)
+}
+
+// ICloudFailed says "Some drawings couldn’t sync. Trying again soon."
+// in the language the app shows.
+func ICloudFailed() string {
+	return Catalog.Say("iCloudFailed", nil)
+}
+
+// ICloudFailed says "Some drawings couldn’t sync. Trying again soon."
+// in the language of msgs.
+func (msgs Messages) ICloudFailed() string {
+	return Catalog.Format(msgs.locale, "iCloudFailed", nil)
+}
+
+// ConflictName says "{name} (other version)"
+// in the language the app shows.
+func ConflictName(name string) string {
+	return Catalog.Say("conflictName", map[string]any{"name": name})
+}
+
+// ConflictName says "{name} (other version)"
+// in the language of msgs.
+func (msgs Messages) ConflictName(name string) string {
+	return Catalog.Format(msgs.locale, "conflictName", map[string]any{"name": name})
+}

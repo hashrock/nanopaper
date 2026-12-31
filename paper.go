@@ -134,6 +134,7 @@ func (a *app) setPaper(k Paper) {
 		m := a.lib.meta(a.current)
 		m.Paper = k
 		a.lib.writeMeta(a.current, m)
+		a.syncSoon()
 	}
 }
 
