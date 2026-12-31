@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -23,9 +22,6 @@ import (
 // set, and trails behind by as much. As the finger lifts the whole stroke is
 // known: it is drawn anew along where the finger went, evened with what came
 // after each sample as well as before (settle), which trails behind nothing.
-//
-// Last, the bumps in its edges are smoothed out (smoothEdges), over further
-// the wider it is, and over less where it bends, as small letters do.
 //
 // How much of each is set, on paper to try it on (fingerpad.go).
 
@@ -52,11 +48,6 @@ const (
 	settleTime   = 0.028 // seconds about a sample it is evened over
 	settleLength = 15    // and DIPs, however fast, further from 100% on
 	settleTrim   = 3     // DIPs at each end the finger lands and leaves in
-	edgeReach    = 14    // DIPs a line's edges are smoothed over, however thin
-	edgeWide     = 0.75  // and of its size, more
-	edgeTurn     = 45    // degrees: over as far as a line turns by that it bends
-	edgeBend     = 0.45  // of that far its edges are smoothed over there
-	edgeSlope    = 0.12  // DIPs that changes by, for each along the line
 	cornerReach  = 6     // DIPs to each side a corner is told by
 	cornerTurn   = 75    // degrees it turns, at least
 )
@@ -68,27 +59,19 @@ type fingerFeel struct {
 	Out    float64 `json:"out"`    // how long the end does
 	Vary   float64 `json:"vary"`   // how much the speed changes them
 	Steady float64 `json:"steady"` // how much the hand's shake is taken out
-	Smooth float64 `json:"smooth"` // how much its edges are smoothed
 }
 
-const feelMost = 200
+// feelMost is the most each is set to, and steadyMost Steady: more of it
+// trails too far behind the finger.
+const (
+	feelMost   = 200
+	steadyMost = 150
+)
 
-var feelStandard = fingerFeel{100, 100, 100, 100, 100}
-
-// UnmarshalJSON leaves what is not told, as by a version before it was, at
-// the standard.
-func (f *fingerFeel) UnmarshalJSON(b []byte) error {
-	type plain fingerFeel
-	p := plain(feelStandard)
-	if err := json.Unmarshal(b, &p); err != nil {
-		return err
-	}
-	*f = fingerFeel(p)
-	return nil
-}
+var feelStandard = fingerFeel{100, 100, 100, 100}
 
 func (f fingerFeel) valid() bool {
-	for _, v := range []float64{f.In, f.Out, f.Vary, f.Steady, f.Smooth} {
+	for _, v := range []float64{f.In, f.Out, f.Vary, f.Steady} {
 		if !(v >= 0 && v <= feelMost) {
 			return false
 		}
@@ -200,9 +183,6 @@ func (f *fingerLine) finish(st *Stroke, t float64, zoom float32) {
 	f.sampled(st, f.moved)
 	if f.feel.Steady > 0 {
 		f.retrace(st, zoom)
-	}
-	if f.feel.Smooth > 0 {
-		smoothEdges(st, f.feel.edgeSpan(st.Size, zoom), cornerReach/zoom)
 	}
 	if out := min(fingerOut*f.feel.Out/100, (t-f.times[0])/2); out > 0 {
 		for i := len(st.Pts) - 1; i >= 0 && t-f.times[i] < out; i-- {
@@ -328,104 +308,22 @@ func settle(pts []Point, times []float64, span, wide float64, zoom float32) {
 	}
 }
 
-// edgeSpan is how far the edges of a stroke of size are smoothed over, in
-// world units.
-func (f fingerFeel) edgeSpan(size, zoom float32) float32 {
-	return (edgeReach/zoom + edgeWide*size) * float32(f.Smooth/100)
-}
-
-// smoothEdges evens where st goes and how wide it is along its length, over
-// span: what is much smaller than that goes from its edges. The ends and the
-// corners stay, told by reach to each side, and what a bend loses
-// comes back, as in settle. Where it bends within span, as a small letter
-// does, it is less, for the bend is meant.
-func smoothEdges(st *Stroke, span, reach float32) {
-	n := len(st.Pts)
-	far := make([]float64, n)
-	for i := 1; i < n; i++ {
-		far[i] = far[i-1] + float64(gap(st.Pts[i-1], st.Pts[i]))
-	}
-	spans := make([]float64, n)
-	for i := range spans {
-		// As far as it goes nearly straight, looking further and further.
-		r := reach
-		for r*edgeBend < span && turnAt(st.Pts, i, r) < edgeTurn {
-			r *= 1.25
-		}
-		spans[i] = float64(min(r*edgeBend, span))
-	}
-	// Changing little by little along the line, or it would jump.
-	for i := 1; i < n; i++ {
-		spans[i] = min(spans[i], spans[i-1]+(far[i]-far[i-1])*edgeSlope)
-	}
-	for i := n - 2; i >= 0; i-- {
-		spans[i] = min(spans[i], spans[i+1]+(far[i+1]-far[i])*edgeSlope)
-	}
-	type vec [3]float64
-	even := func(vs, out []vec, from, to int) {
-		for i := from; i <= to; i++ {
-			// Less towards the ends, which stay.
-			s := min(spans[i], (far[i]-far[from])/3, (far[to]-far[i])/3)
-			if s <= 0 {
-				out[i] = vs[i]
-				continue
-			}
-			var sum vec
-			var w float64
-			add := func(j int) bool {
-				d := (far[j] - far[i]) / s
-				if math.Abs(d) > 3 {
-					return false
-				}
-				// By the length it stands for, however close the samples.
-				g := math.Exp(-d*d/2) * (far[min(j+1, to)] - far[max(j-1, from)])
-				for c := range sum {
-					sum[c] += g * vs[j][c]
-				}
-				w += g
-				return true
-			}
-			for j := i; j >= from && add(j); j-- {
-			}
-			for j := i + 1; j <= to && add(j); j++ {
-			}
-			if w <= 0 {
-				out[i] = vs[i]
-				continue
-			}
-			for c := range sum {
-				out[i][c] = sum[c] / w
-			}
-		}
-	}
-	src, once, rest, back := make([]vec, n), make([]vec, n), make([]vec, n), make([]vec, n)
-	for i, p := range st.Pts {
-		src[i] = vec{float64(p.X), float64(p.Y), float64(p.Pressure)}
-	}
-	from := 0
-	for _, to := range append(corners(st.Pts, reach), n-1) {
-		even(src, once, from, to)
-		for i := from; i <= to; i++ {
-			for c := range rest[i] {
-				rest[i][c] = src[i][c] - once[i][c]
-			}
-		}
-		even(rest, back, from, to)
-		for i := from + 1; i < to; i++ {
-			st.Pts[i] = Point{float32(once[i][0] + back[i][0]), float32(once[i][1] + back[i][1]),
-				float32(min(max(once[i][2]+back[i][2], 0), 1))}
-		}
-		from = to
-	}
-}
-
 // corners are the samples where the line turns sharply, told by reach to
 // each side.
 func corners(pts []Point, reach float32) []int {
 	var at []int
 	best, last := 0.0, -1
 	for i := 1; i < len(pts)-1; i++ {
-		turn := turnAt(pts, i, reach)
+		a, b := i-1, i+1
+		for a > 0 && gap(pts[a], pts[i]) < reach {
+			a--
+		}
+		for b < len(pts)-1 && gap(pts[b], pts[i]) < reach {
+			b++
+		}
+		ux, uy := float64(pts[i].X-pts[a].X), float64(pts[i].Y-pts[a].Y)
+		vx, vy := float64(pts[b].X-pts[i].X), float64(pts[b].Y-pts[i].Y)
+		turn := math.Abs(math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)) * 180 / math.Pi
 		if turn < cornerTurn {
 			continue
 		}
@@ -439,24 +337,6 @@ func corners(pts []Point, reach float32) []int {
 		at, best, last = append(at, i), turn, i
 	}
 	return at
-}
-
-// turnAt is how many degrees the line turns at i, from reach before it to
-// reach after.
-func turnAt(pts []Point, i int, reach float32) float64 {
-	if i == 0 || i == len(pts)-1 {
-		return 0
-	}
-	a, b := i-1, i+1
-	for a > 0 && gap(pts[a], pts[i]) < reach {
-		a--
-	}
-	for b < len(pts)-1 && gap(pts[b], pts[i]) < reach {
-		b++
-	}
-	ux, uy := float64(pts[i].X-pts[a].X), float64(pts[i].Y-pts[a].Y)
-	vx, vy := float64(pts[b].X-pts[i].X), float64(pts[b].Y-pts[i].Y)
-	return math.Abs(math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)) * 180 / math.Pi
 }
 
 // taper goes from 0 at 0 to 1 at 1, smoothly.

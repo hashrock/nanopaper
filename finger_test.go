@@ -2,8 +2,6 @@ package main
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -127,7 +125,7 @@ func TestFingerEven(t *testing.T) {
 	if !even(fingerStroke(a, 120, 0.4, 0, steadySpeed(900))) {
 		t.Error("not even with all at 0")
 	}
-	want := fingerFeel{In: 0, Out: 150, Vary: 40, Steady: 200, Smooth: 30}
+	want := fingerFeel{In: 0, Out: 150, Vary: 40, Steady: 130}
 	a.setFeel(want)
 	if err := saveSettings(a.dataDir, a.settingsNow()); err != nil {
 		t.Fatal(err)
@@ -137,14 +135,9 @@ func TestFingerEven(t *testing.T) {
 	if b.feelNow() != want {
 		t.Errorf("kept as %v, not %v", b.feelNow(), want)
 	}
-	// Kept by a version before there was one of them: that is the standard.
-	old := []byte(`{"finger": {"in": 37, "out": 56, "vary": 87, "steady": 200}}`)
-	if err := os.WriteFile(filepath.Join(a.dataDir, settingsName), old, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	b.applySettings(loadSettings(a.dataDir))
-	if f := (fingerFeel{37, 56, 87, 200, 100}); b.feelNow() != f {
-		t.Errorf("kept before as %v, not %v", b.feelNow(), f)
+	b.applySettings(settings{Finger: &fingerFeel{In: 37, Out: 56, Vary: 87, Steady: 200}})
+	if f := (fingerFeel{37, 56, 87, steadyMost}); b.feelNow() != f {
+		t.Errorf("steadied more than there is now: %v, not %v", b.feelNow(), f)
 	}
 	b.applySettings(settings{Finger: &fingerFeel{In: 1e9}})
 	if b.feelNow() != feelStandard {
@@ -218,7 +211,7 @@ func TestSettle(t *testing.T) {
 		return math.Sqrt(sum / float64(n))
 	}
 	for _, v := range []float64{100, 200} {
-		w0, w1, w2 := wobble(0, v), wobble(100, v), wobble(200, v)
+		w0, w1, w2 := wobble(0, v), wobble(100, v), wobble(steadyMost, v)
 		t.Logf("%v DIP/s: wobble %.2f, evened %.2f, at most %.2f", v, w0, w1, w2)
 		if w1 > w0*0.8 || w2 > w1*0.6 {
 			t.Errorf("%v DIP/s: wobble %.2f, evened %.2f, at most %.2f", v, w0, w1, w2)
@@ -236,7 +229,7 @@ func TestSettle(t *testing.T) {
 		}
 		return sum / float64(n)
 	}
-	l0, l1, l2 := loop(0), loop(100), loop(200)
+	l0, l1, l2 := loop(0), loop(100), loop(steadyMost)
 	t.Logf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
 	if l1 < l0*0.97 || l2 < l0*0.8 {
 		t.Errorf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
@@ -259,67 +252,13 @@ func TestSettle(t *testing.T) {
 		}
 		return y
 	}
-	if y0, y2 := tip(0), tip(200); y2 < y0-1.5 {
+	if y0, y2 := tip(0), tip(steadyMost); y2 < y0-1.5 {
 		t.Errorf("a corner at %.1f goes back to %.1f", y0, y2)
 	}
 
 	st := traced(feelStandard, 0.5, func(t float64) (float64, float64) { return 400 * t, 30 * math.Sin(6*t) })
 	if p, q := st.Pts[0], st.Pts[len(st.Pts)-1]; p.X != 0 || p.Y != 0 || math.Abs(float64(q.X-200)) > 0.4 {
 		t.Errorf("the ends moved: %v, %v", p, q)
-	}
-}
-
-// TestSmoothEdges: a line loses the bumps of its way and its width, thin or
-// thick, more the higher it is set; a corner, a loop and the ends stay.
-func TestSmoothEdges(t *testing.T) {
-	line := func(size float32, smooth float64) (way, width float64) {
-		st := &Stroke{Size: size}
-		for i := range 101 {
-			x := float64(i) * 3
-			st.Pts = append(st.Pts, Point{float32(x), float32(math.Sin(x * 2 * math.Pi / 50)), 0.5 + 0.1*float32(math.Sin(x*2*math.Pi/50))})
-		}
-		if smooth > 0 {
-			smoothEdges(st, fingerFeel{Smooth: smooth}.edgeSpan(size, 1), cornerReach)
-		}
-		for _, p := range st.Pts[20:81] {
-			way, width = max(way, math.Abs(float64(p.Y))), max(width, math.Abs(float64(p.Pressure)-0.5))
-		}
-		if a, b := st.Pts[0], st.Pts[100]; a.X != 0 || b.X != 300 {
-			t.Errorf("the ends moved to %v and %v", a, b)
-		}
-		return way, width
-	}
-	for _, c := range []struct {
-		size         float32
-		smooth, most float64 // how much of the bumps is left at most
-	}{{3, 100, 0.4}, {16, 100, 0.2}, {3, 200, 0.2}} {
-		way0, width0 := line(c.size, 0)
-		way, width := line(c.size, c.smooth)
-		t.Logf("size %v at %v%%: %.2f of the way's bumps left, %.2f of the width's", c.size, c.smooth, way/way0, width/width0)
-		for _, left := range []float64{way / way0, width / width0} {
-			if left > c.most {
-				t.Errorf("size %v at %v%%: %.2f of the bumps left", c.size, c.smooth, left)
-			}
-		}
-	}
-
-	corner := &Stroke{Size: 12}
-	for i := range 41 {
-		x := float32(i) * 4
-		corner.Pts = append(corner.Pts, Point{x, 100 - abs32(x-80)*1.25, 0.5})
-	}
-	smoothEdges(corner, fingerFeel{Smooth: 200}.edgeSpan(12, 1), cornerReach)
-	if y := corner.Pts[20].Y; y < 99 {
-		t.Errorf("a corner at 100 goes back to %.1f", y)
-	}
-	loop := &Stroke{Size: 6}
-	for i := range 121 {
-		a := float64(i) / 60 * 2 * math.Pi
-		loop.Pts = append(loop.Pts, Point{12 * float32(math.Cos(a)), 12 * float32(math.Sin(a)), 0.5})
-	}
-	smoothEdges(loop, fingerFeel{Smooth: 200}.edgeSpan(6, 1), cornerReach)
-	if r := math.Hypot(float64(loop.Pts[60].X), float64(loop.Pts[60].Y)); r < 11.5 {
-		t.Errorf("a loop of 12 shrinks to %.1f", r)
 	}
 }
 
@@ -362,10 +301,10 @@ func TestFingerSteady(t *testing.T) {
 	}
 	l0, _ := draw(0)
 	l1, _ := draw(100)
-	l2, _ := draw(200)
+	l2, _ := draw(steadyMost)
 	t.Logf("shaking by %.2f, %.2f, %.2f as it draws", l0, l1, l2)
-	if l0 < 1 || l1 > l0*0.97 || l2 > l1*0.7 {
-		t.Errorf("shaking by %.2f, %.2f, %.2f as it draws at 0, 100 and 200%%", l0, l1, l2)
+	if l0 < 1 || l1 > l0*0.97 || l2 > l1*0.92 {
+		t.Errorf("shaking by %.2f, %.2f, %.2f as it draws at 0, 100 and 150%%", l0, l1, l2)
 	}
 }
 

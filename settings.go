@@ -140,6 +140,7 @@ func (a *app) applySettings(st settings) {
 	feel := feelStandard
 	if st.Finger != nil && st.Finger.valid() {
 		feel = *st.Finger
+		feel.Steady = min(feel.Steady, steadyMost)
 	}
 	a.setFeel(feel)
 	curve := curveStandard

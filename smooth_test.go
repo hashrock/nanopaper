@@ -62,7 +62,7 @@ func TestSmootherSteady(t *testing.T) {
 		return l
 	}
 	for _, v := range []float64{150, 600, 1500} {
-		raw, one, most := lag(smoother{raw: true}, v), lag(smoother{steady: 1}, v), lag(smoother{steady: 2}, v)
+		raw, one, most := lag(smoother{raw: true}, v), lag(smoother{steady: 1}, v), lag(smoother{steady: steadyMost / 100.0}, v)
 		t.Logf("%.0f DIP/s: trails by %.1f, %.1f, %.1f DIP", v, raw, one, most)
 		if raw > 0.01 || one != lag(smoother{}, v) || most < one || most > 30 {
 			t.Errorf("%.0f DIP/s: trails by %.1f, %.1f, %.1f DIP", v, raw, one, most)
