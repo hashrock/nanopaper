@@ -269,17 +269,17 @@ func TestSettle(t *testing.T) {
 	}
 }
 
-// TestSmoothEdges: a thick line loses the bumps of its way and its width, a
-// thin one hardly any; a corner, a loop and the ends stay.
+// TestSmoothEdges: a line loses the bumps of its way and its width, thin or
+// thick, more the higher it is set; a corner, a loop and the ends stay.
 func TestSmoothEdges(t *testing.T) {
 	line := func(size float32, smooth float64) (way, width float64) {
 		st := &Stroke{Size: size}
 		for i := range 101 {
 			x := float64(i) * 3
-			st.Pts = append(st.Pts, Point{float32(x), float32(math.Sin(x * 2 * math.Pi / 25)), 0.5 + 0.1*float32(math.Sin(x*2*math.Pi/25))})
+			st.Pts = append(st.Pts, Point{float32(x), float32(math.Sin(x * 2 * math.Pi / 50)), 0.5 + 0.1*float32(math.Sin(x*2*math.Pi/50))})
 		}
 		if smooth > 0 {
-			smoothEdges(st, size*edgeReach*float32(smooth/100), cornerReach)
+			smoothEdges(st, fingerFeel{Smooth: smooth}.edgeSpan(size, 1), cornerReach)
 		}
 		for _, p := range st.Pts[20:81] {
 			way, width = max(way, math.Abs(float64(p.Y))), max(width, math.Abs(float64(p.Pressure)-0.5))
@@ -290,15 +290,15 @@ func TestSmoothEdges(t *testing.T) {
 		return way, width
 	}
 	for _, c := range []struct {
-		size        float32
-		least, most float64 // how much of the bumps is left
-	}{{2, 0.9, 1}, {16, 0, 0.2}} {
+		size         float32
+		smooth, most float64 // how much of the bumps is left at most
+	}{{3, 100, 0.4}, {16, 100, 0.2}, {3, 200, 0.2}} {
 		way0, width0 := line(c.size, 0)
-		way, width := line(c.size, 100)
-		t.Logf("size %v: %.2f of the way's bumps left, %.2f of the width's", c.size, way/way0, width/width0)
+		way, width := line(c.size, c.smooth)
+		t.Logf("size %v at %v%%: %.2f of the way's bumps left, %.2f of the width's", c.size, c.smooth, way/way0, width/width0)
 		for _, left := range []float64{way / way0, width / width0} {
-			if left < c.least || left > c.most {
-				t.Errorf("size %v: %.2f of the bumps left", c.size, left)
+			if left > c.most {
+				t.Errorf("size %v at %v%%: %.2f of the bumps left", c.size, c.smooth, left)
 			}
 		}
 	}
@@ -308,7 +308,7 @@ func TestSmoothEdges(t *testing.T) {
 		x := float32(i) * 4
 		corner.Pts = append(corner.Pts, Point{x, 100 - abs32(x-80)*1.25, 0.5})
 	}
-	smoothEdges(corner, 12*edgeReach, cornerReach)
+	smoothEdges(corner, fingerFeel{Smooth: 200}.edgeSpan(12, 1), cornerReach)
 	if y := corner.Pts[20].Y; y < 99 {
 		t.Errorf("a corner at 100 goes back to %.1f", y)
 	}
@@ -317,7 +317,7 @@ func TestSmoothEdges(t *testing.T) {
 		a := float64(i) / 60 * 2 * math.Pi
 		loop.Pts = append(loop.Pts, Point{12 * float32(math.Cos(a)), 12 * float32(math.Sin(a)), 0.5})
 	}
-	smoothEdges(loop, 6*edgeReach, cornerReach)
+	smoothEdges(loop, fingerFeel{Smooth: 200}.edgeSpan(6, 1), cornerReach)
 	if r := math.Hypot(float64(loop.Pts[60].X), float64(loop.Pts[60].Y)); r < 11.5 {
 		t.Errorf("a loop of 12 shrinks to %.1f", r)
 	}

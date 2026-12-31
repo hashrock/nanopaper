@@ -24,9 +24,8 @@ import (
 // known: it is drawn anew along where the finger went, evened with what came
 // after each sample as well as before (settle), which trails behind nothing.
 //
-// Last, the bumps in its edges are smoothed out by how wide it is (smoothEdges):
-// a hollow that shows in a thick line is nothing in a thin one, which small
-// letters are written with.
+// Last, the bumps in its edges are smoothed out (smoothEdges), over further
+// the wider it is, and over less where it bends, as small letters do.
 //
 // How much of each is set, on paper to try it on (fingerpad.go).
 
@@ -53,7 +52,11 @@ const (
 	settleTime   = 0.028 // seconds about a sample it is evened over
 	settleLength = 15    // and DIPs, however fast, further from 100% on
 	settleTrim   = 3     // DIPs at each end the finger lands and leaves in
-	edgeReach    = 0.75  // of the stroke's size, how far its edges are smoothed over
+	edgeReach    = 14    // DIPs a line's edges are smoothed over, however thin
+	edgeWide     = 0.75  // and of its size, more
+	edgeTurn     = 45    // degrees: over as far as a line turns by that it bends
+	edgeBend     = 0.45  // of that far its edges are smoothed over there
+	edgeSlope    = 0.12  // DIPs that changes by, for each along the line
 	cornerReach  = 6     // DIPs to each side a corner is told by
 	cornerTurn   = 75    // degrees it turns, at least
 )
@@ -199,7 +202,7 @@ func (f *fingerLine) finish(st *Stroke, t float64, zoom float32) {
 		f.retrace(st, zoom)
 	}
 	if f.feel.Smooth > 0 {
-		smoothEdges(st, st.Size*edgeReach*float32(f.feel.Smooth/100), cornerReach/zoom)
+		smoothEdges(st, f.feel.edgeSpan(st.Size, zoom), cornerReach/zoom)
 	}
 	if out := min(fingerOut*f.feel.Out/100, (t-f.times[0])/2); out > 0 {
 		for i := len(st.Pts) - 1; i >= 0 && t-f.times[i] < out; i-- {
@@ -325,21 +328,44 @@ func settle(pts []Point, times []float64, span, wide float64, zoom float32) {
 	}
 }
 
+// edgeSpan is how far the edges of a stroke of size are smoothed over, in
+// world units.
+func (f fingerFeel) edgeSpan(size, zoom float32) float32 {
+	return (edgeReach/zoom + edgeWide*size) * float32(f.Smooth/100)
+}
+
 // smoothEdges evens where st goes and how wide it is along its length, over
 // span: what is much smaller than that goes from its edges. The ends and the
-// corners stay, told by at least reach to each side, and what a bend loses
-// comes back, as in settle.
+// corners stay, told by reach to each side, and what a bend loses
+// comes back, as in settle. Where it bends within span, as a small letter
+// does, it is less, for the bend is meant.
 func smoothEdges(st *Stroke, span, reach float32) {
 	n := len(st.Pts)
 	far := make([]float64, n)
 	for i := 1; i < n; i++ {
 		far[i] = far[i-1] + float64(gap(st.Pts[i-1], st.Pts[i]))
 	}
+	spans := make([]float64, n)
+	for i := range spans {
+		// As far as it goes nearly straight, looking further and further.
+		r := reach
+		for r*edgeBend < span && turnAt(st.Pts, i, r) < edgeTurn {
+			r *= 1.25
+		}
+		spans[i] = float64(min(r*edgeBend, span))
+	}
+	// Changing little by little along the line, or it would jump.
+	for i := 1; i < n; i++ {
+		spans[i] = min(spans[i], spans[i-1]+(far[i]-far[i-1])*edgeSlope)
+	}
+	for i := n - 2; i >= 0; i-- {
+		spans[i] = min(spans[i], spans[i+1]+(far[i+1]-far[i])*edgeSlope)
+	}
 	type vec [3]float64
 	even := func(vs, out []vec, from, to int) {
 		for i := from; i <= to; i++ {
 			// Less towards the ends, which stay.
-			s := min(float64(span), (far[i]-far[from])/2, (far[to]-far[i])/2)
+			s := min(spans[i], (far[i]-far[from])/3, (far[to]-far[i])/3)
 			if s <= 0 {
 				out[i] = vs[i]
 				continue
@@ -377,7 +403,7 @@ func smoothEdges(st *Stroke, span, reach float32) {
 		src[i] = vec{float64(p.X), float64(p.Y), float64(p.Pressure)}
 	}
 	from := 0
-	for _, to := range append(corners(st.Pts, max(reach, span)), n-1) {
+	for _, to := range append(corners(st.Pts, reach), n-1) {
 		even(src, once, from, to)
 		for i := from; i <= to; i++ {
 			for c := range rest[i] {
@@ -399,16 +425,7 @@ func corners(pts []Point, reach float32) []int {
 	var at []int
 	best, last := 0.0, -1
 	for i := 1; i < len(pts)-1; i++ {
-		a, b := i-1, i+1
-		for a > 0 && gap(pts[a], pts[i]) < reach {
-			a--
-		}
-		for b < len(pts)-1 && gap(pts[b], pts[i]) < reach {
-			b++
-		}
-		ux, uy := float64(pts[i].X-pts[a].X), float64(pts[i].Y-pts[a].Y)
-		vx, vy := float64(pts[b].X-pts[i].X), float64(pts[b].Y-pts[i].Y)
-		turn := math.Abs(math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)) * 180 / math.Pi
+		turn := turnAt(pts, i, reach)
 		if turn < cornerTurn {
 			continue
 		}
@@ -422,6 +439,24 @@ func corners(pts []Point, reach float32) []int {
 		at, best, last = append(at, i), turn, i
 	}
 	return at
+}
+
+// turnAt is how many degrees the line turns at i, from reach before it to
+// reach after.
+func turnAt(pts []Point, i int, reach float32) float64 {
+	if i == 0 || i == len(pts)-1 {
+		return 0
+	}
+	a, b := i-1, i+1
+	for a > 0 && gap(pts[a], pts[i]) < reach {
+		a--
+	}
+	for b < len(pts)-1 && gap(pts[b], pts[i]) < reach {
+		b++
+	}
+	ux, uy := float64(pts[i].X-pts[a].X), float64(pts[i].Y-pts[a].Y)
+	vx, vy := float64(pts[b].X-pts[i].X), float64(pts[b].Y-pts[i].Y)
+	return math.Abs(math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)) * 180 / math.Pi
 }
 
 // taper goes from 0 at 0 to 1 at 1, smoothly.
