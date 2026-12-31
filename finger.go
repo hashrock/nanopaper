@@ -52,8 +52,8 @@ const (
 	cornerTurn   = 75    // degrees it turns, at least
 )
 
-// fingerFeel is how a finger's lines come out, in percent of the standard:
-// all 0 leaves them as the finger goes, even and blunt.
+// fingerFeel is how a finger's lines come out, in percent of the
+// constants above: all 0 leaves them as the finger goes, even and blunt.
 type fingerFeel struct {
 	In     float64 `json:"in"`     // how long the start tapers
 	Out    float64 `json:"out"`    // how long the end does
@@ -68,7 +68,9 @@ const (
 	steadyMost = 150
 )
 
-var feelStandard = fingerFeel{100, 100, 100, 100}
+// feelStandard is how it is with nothing set: tapers of a few milliseconds,
+// which point the ends of a line and leave the rest its width.
+var feelStandard = fingerFeel{In: 10, Out: 20, Vary: 100, Steady: 100}
 
 func (f fingerFeel) valid() bool {
 	for _, v := range []float64{f.In, f.Out, f.Vary, f.Steady} {
