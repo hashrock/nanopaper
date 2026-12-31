@@ -95,7 +95,7 @@ func (a *app) thumbnail(id string) {
 	shown := a.doc.ordered()
 	strokes := make([]*Stroke, len(shown))
 	for i, st := range shown {
-		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Pts: st.Pts}
+		strokes[i] = &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Cut: st.Cut, Pts: st.Pts}
 	}
 	dir, paper := a.lib.path(id), a.doc.Paper
 	layers := slices.Clone(a.doc.Layers)

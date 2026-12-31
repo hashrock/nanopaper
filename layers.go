@@ -52,7 +52,8 @@ func (d *Document) shown(s *Stroke) bool {
 }
 
 // ordered returns the strokes shown, in the order they draw: by layer,
-// and on a layer as they were drawn. Made again only as the drawing
+// and on a layer as they were drawn, the pieces of one erased in part where
+// it was. Made again only as the drawing
 // changes.
 func (d *Document) ordered() []*Stroke {
 	if d.order != nil && d.orderVer == d.version {
@@ -66,8 +67,8 @@ func (d *Document) ordered() []*Stroke {
 		}
 	}
 	first := !ls[0].Hidden
-	buckets := make([][]*Stroke, len(ls))
-	for _, st := range d.Strokes {
+	buckets := make([][]placed, len(ls))
+	for n, st := range d.Strokes {
 		if st.deleted {
 			continue
 		}
@@ -78,11 +79,18 @@ func (d *Document) ordered() []*Stroke {
 			}
 			i = 0
 		}
-		buckets[i] = append(buckets[i], st)
+		buckets[i] = append(buckets[i], placeOf(st, n))
 	}
 	out := d.order[:0]
 	for _, b := range buckets {
-		out = append(out, b...)
+		inPlace(b)
+		for _, p := range b {
+			if p.st.cutting {
+				out = append(out, p.st.pieces...)
+				continue
+			}
+			out = append(out, p.st)
+		}
 	}
 	d.order, d.orderVer = out, d.version
 	return out

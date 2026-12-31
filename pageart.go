@@ -31,19 +31,19 @@ func (d *Document) pageOf(s *Stroke) int {
 			return i
 		}
 	}
-	page, most := -1, 1
+	page, most, pts := -1, 1, s.shownPts()
 	for i, b := range d.Boards {
 		r := b.rect()
 		if !s.bounds.Intersects(r) {
 			continue
 		}
 		in := 0
-		for _, p := range s.Pts {
+		for _, p := range pts {
 			if p.X >= r.X0 && p.X <= r.X1 && p.Y >= r.Y0 && p.Y <= r.Y1 {
 				in++
 			}
 		}
-		if 2*in >= len(s.Pts) && in >= most {
+		if 2*in >= len(pts) && in >= most {
 			page, most = i, in
 		}
 	}

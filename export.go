@@ -87,7 +87,7 @@ func (a *app) jobFor(area Rect, ppw float32, name string) exportJob {
 
 // copyStroke is a stroke as st, built, to draw while st changes.
 func copyStroke(st *Stroke) *Stroke {
-	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Pts: st.Pts}
+	c := &Stroke{Brush: st.Brush, Size: st.Size, Color: st.Color, Flow: st.Flow, Fade: st.Fade, Layer: st.Layer, Cut: st.Cut, Pts: st.Pts}
 	c.build()
 	return c
 }
