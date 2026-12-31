@@ -162,7 +162,7 @@ func (a *app) applySettings(st settings) {
 	}
 }
 
-var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(24), s.Wrap(true))
+var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.GapX(24), s.GapY(8), s.Wrap(true))
 
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {

@@ -1100,15 +1100,23 @@ func (a *app) pencilSamples(samples []pencil.Sample) {
 	a.canvas.Repaint()
 }
 
+// staged makes the app's content with a scene for a screenshot: nil but in a
+// build with the tag storeshots (storeshots.go).
+var staged func(a *app) func()
+
 func main() {
 	a := newApp()
+	content := a.layout
+	if staged != nil {
+		content = staged(a)
+	}
 	mygo.App.WhenReady(func() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}
 			a.doc.Paper = perfPaper()
 			perfOpacity(a, a.doc)
 			a.paper.Set(int(a.doc.Paper))
-		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+		} else if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && staged == nil {
 			a.dataDir = dir
 			st := loadSettings(dir)
 			a.applySettings(st)
@@ -1130,7 +1138,7 @@ func main() {
 			MinWidth:  480,
 			MinHeight: 360,
 			StateKey:  "main",
-			Content:   ui.View(a.layout),
+			Content:   ui.View(content),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

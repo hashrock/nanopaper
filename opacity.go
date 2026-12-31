@@ -543,6 +543,6 @@ func (a *app) percentSlider(value *ui.Signal[float64], label, name string, label
 				}
 			})
 		ui.Text(func() string { return strconv.Itoa(int(math.Round(value.Get()))) + "%" }).
-			Style(s.TextColor(ink), s.FontSize(13), tnum, s.Width(38), s.TextAlign(s.End))
+			Style(s.TextColor(ink), s.FontSize(13), tnum, s.Width(42), s.TextAlign(s.End))
 	})
 }

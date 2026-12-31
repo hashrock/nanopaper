@@ -193,8 +193,9 @@ func fingerSample(w, h float32) []fingerTry {
 		t := u * 1.6 * 2 * math.Pi
 		return 24 + (fw*0.62-24)*u, fh*0.83 + 1.6*math.Sin(t*5) + 1.1*math.Sin(t*8.3+1)
 	})}
+	apart := min(16, (fw*0.3-42)/4) // closer on an iPhone's narrow pad
 	for i := range 5 {
-		x := fw*0.7 + float64(i)*16
+		x := fw*0.7 + float64(i)*apart
 		out = append(out, draw(0.17, func(u float64) (float64, float64) {
 			return x + 26*u, fh*0.8 - fh*0.5*u - 5*math.Sin(u*math.Pi)
 		}))
