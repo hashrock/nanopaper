@@ -99,6 +99,9 @@ func (b *batch) addStart(s *Stroke, extra []Point, t target) {
 	if s.Brush == BrushFill || len(s.Pts) == 0 || len(s.Pts)+len(extra) < 2 {
 		return // a single sample is a dot already
 	}
+	if !s.Cut.whole() {
+		return // left of a line, as dark as it was there
+	}
 	a := s.Pts[0]
 	pr := pressureCurve(a.Pressure)
 	r := s.radiusAt(pr)

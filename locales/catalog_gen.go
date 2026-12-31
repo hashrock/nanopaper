@@ -1246,6 +1246,54 @@ func (msgs Messages) PencilTexture() string {
 	return Catalog.Format(msgs.locale, "pencilTexture", nil)
 }
 
+// Eraser says "Eraser"
+// in the language the app shows.
+func Eraser() string {
+	return Catalog.Say("eraser", nil)
+}
+
+// Eraser says "Eraser"
+// in the language of msgs.
+func (msgs Messages) Eraser() string {
+	return Catalog.Format(msgs.locale, "eraser", nil)
+}
+
+// EraserWhole says "Whole line"
+// in the language the app shows.
+func EraserWhole() string {
+	return Catalog.Say("eraserWhole", nil)
+}
+
+// EraserWhole says "Whole line"
+// in the language of msgs.
+func (msgs Messages) EraserWhole() string {
+	return Catalog.Format(msgs.locale, "eraserWhole", nil)
+}
+
+// EraserPart says "Part"
+// in the language the app shows.
+func EraserPart() string {
+	return Catalog.Say("eraserPart", nil)
+}
+
+// EraserPart says "Part"
+// in the language of msgs.
+func (msgs Messages) EraserPart() string {
+	return Catalog.Format(msgs.locale, "eraserPart", nil)
+}
+
+// EraserTakes says "What the eraser removes"
+// in the language the app shows.
+func EraserTakes() string {
+	return Catalog.Say("eraserTakes", nil)
+}
+
+// EraserTakes says "What the eraser removes"
+// in the language of msgs.
+func (msgs Messages) EraserTakes() string {
+	return Catalog.Format(msgs.locale, "eraserTakes", nil)
+}
+
 // DrawWithFingers says "Draw with fingers"
 // in the language the app shows.
 func DrawWithFingers() string {

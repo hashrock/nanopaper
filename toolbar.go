@@ -164,12 +164,19 @@ func (a *app) controls(toolsRight bool) {
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))
 				ui.Textf("%.1f", a.size).Style(s.TextColor(ink), s.FontSize(13), tnum, s.Width(30), s.TextAlign(s.End))
 			})
+			// The eraser's own setting takes the place of the pencil's.
+			erasing := func() bool { return Tool(a.tool.Get()) == ToolEraser }
 			a.opacitySlider(a.opacity, locales.ColorOpacity(), opacityLeast, nil, a.pickOpacity)
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Pencil()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Segmented(a.pencilSmooth, locales.PencilGrain(), locales.PencilSmooth()).
 					Label(locales.PencilTexture()).Style(s.Height(32), s.Grow(1))
-			})
+			}).Hidden(erasing)
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.Eraser()).Style(s.TextColor(inkSoft), s.FontSize(13))
+				ui.Segmented(a.eraseParts, locales.EraserWhole(), locales.EraserPart()).
+					Label(locales.EraserTakes()).Style(s.Height(32), s.Grow(1))
+			}).Hidden(func() bool { return !erasing() })
 			ui.Box().Style(rule, s.Width(s.Fill), s.Margin(0))
 			a.colorPanel()
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})

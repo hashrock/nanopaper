@@ -33,6 +33,8 @@ type settings struct {
 	MoveArt bool `json:"moveArt,omitempty"`
 	// PencilSmooth draws the pencil without the paper's grain.
 	PencilSmooth bool `json:"pencilSmooth,omitempty"`
+	// EraseParts has the eraser take only the parts of lines it touches.
+	EraseParts bool `json:"eraseParts,omitempty"`
 	// PencilOnly has fingers pan on a touchscreen, the pencil alone drawing;
 	// PencilSeen says a pencil was used, which sets it once.
 	PencilOnly bool `json:"pencilOnly,omitempty"`
@@ -99,6 +101,7 @@ func (a *app) settingsNow() settings {
 		MoveArt:       a.moveArt.Peek(),
 
 		PencilSmooth: a.pencilSmooth.Peek() == 1,
+		EraseParts:   a.eraseParts.Peek() == 1,
 		Current:      a.current,
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
@@ -135,6 +138,11 @@ func (a *app) applySettings(st settings) {
 		smooth = 1
 	}
 	a.pencilSmooth.Set(smooth)
+	parts := 0
+	if st.EraseParts {
+		parts = 1
+	}
+	a.eraseParts.Set(parts)
 	only := 0
 	if st.PencilOnly {
 		only = 1
@@ -204,6 +212,7 @@ func (a *app) settingsDialog() {
 		a.pagePreview.Get()
 		a.moveArt.Get()
 		a.pencilSmooth.Get()
+		a.eraseParts.Get()
 		a.pencilOnly.Get()
 		a.syncOn.Get()
 		if a.dataDir != "" {
