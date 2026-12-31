@@ -363,6 +363,15 @@ func TestFingerPad(t *testing.T) {
 	if len(a.doc.Strokes) != 0 || a.cur != nil {
 		t.Error("the pad draws on the canvas")
 	}
+	// At a hand's pace: on a fast computer the finger above is done within the
+	// taper, where nothing shows.
+	tr := &a.fingerPad.tried[0]
+	for i := range tr.at {
+		tr.at[i].t = 1 + float64(i)/60
+	}
+	tr.up = tr.at[len(tr.at)-1].t
+	a.repaintFingerPad()
+	tt.Frame()
 	before := tt.Image()
 	a.fingerPad.vary.Set(0)
 	a.repaintFingerPad()
