@@ -74,13 +74,19 @@ func newContent(log []byte, meta drawingMeta) (*content, error) {
 	}
 	c := &content{meta: meta, log: log, untouched: len(boards) == 0 && len(layers) == 0}
 	h := sha256.New()
-	var rec []byte
-	for _, s := range strokes {
-		if s.deleted {
-			continue
+	// In the order load has them, which a log written anew is in.
+	var kept []placed
+	for i, s := range strokes {
+		if !s.deleted {
+			kept = append(kept, placeOf(s, i))
 		}
-		c.untouched = false
-		rec = appendStrokeRecord(rec[:0], s)
+	}
+	inPlace(kept)
+	c.untouched = c.untouched && len(kept) == 0
+	var rec []byte
+	for _, k := range kept {
+		k.st.place = 0
+		rec = appendStrokeRecord(rec[:0], k.st)
 		h.Write(rec)
 	}
 	if len(boards) > 0 {

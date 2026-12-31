@@ -355,3 +355,33 @@ func TestSyncOff(t *testing.T) {
 		t.Error("off is not as at first")
 	}
 }
+
+// TestSyncCut: a stroke erased in part, its pieces in its place, is the same
+// drawing once its log is written anew.
+func TestSyncCut(t *testing.T) {
+	st := func(x float32) *Stroke {
+		return &Stroke{Size: 3, Flow: 1, Pts: []Point{{0, 0, 0.5}, {x, 9, 0.5}, {x, 20, 0.5}}}
+	}
+	piece := st(1)
+	piece.Cut, piece.place = Cut{From: 0.5, To: 1.5}, 1
+	log := []byte(logMagic)
+	for _, s := range []*Stroke{st(1), st(2), piece} {
+		log = appendStrokeRecord(log, s)
+	}
+	log = appendDeletedRecord(log, 0, true)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, logName), log, 0o644)
+	doc, _, compact := load(dir)
+	if !compact || doc.Strokes[0].Pts[1].X != 1 {
+		t.Fatal("the piece is not in its place")
+	}
+	if err := writeLog(filepath.Join(dir, "anew"), doc.Strokes, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	anew, _ := os.ReadFile(filepath.Join(dir, "anew"))
+	a, err1 := newContent(log, drawingMeta{})
+	b, err2 := newContent(anew, drawingMeta{})
+	if err1 != nil || err2 != nil || a.hash != b.hash {
+		t.Errorf("another drawing once written anew: %v, %v", err1, err2)
+	}
+}
