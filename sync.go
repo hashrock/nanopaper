@@ -37,9 +37,10 @@ import (
 // and only if it is as it was there; one changed since is written back.
 
 const (
-	// cloudReady shows the switch in the settings. Off until the app is signed
-	// for the container: before, it could only say iCloud is unavailable.
-	cloudReady     = false
+	// cloudReady shows the switch in the settings. It needs the app signed for
+	// the container (scripts/sign-icloud.sh); without, it only says iCloud is
+	// unavailable.
+	cloudReady     = true
 	cloudContainer = "iCloud.com.hashrock.nanopaper"
 	syncName       = "sync.json"
 	cloudExt       = ".nanopaper"

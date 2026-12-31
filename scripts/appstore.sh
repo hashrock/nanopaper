@@ -39,7 +39,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT" "$DIST"
 
 # 1. MyGo で .ipa を作る。手元に App Store 用のプロファイルはないので、開発用
-#    （チームのワイルドカード）で署名させる: mygo.json を一時的に書き換えて戻す。
+#    （com.hashrock.nanopaper の iCloud 入り）で署名させる: mygo.json を一時的に書き換えて戻す。
 cp mygo.json "$OUT/mygo.json.orig"
 trap 'cp "$ROOT/$OUT/mygo.json.orig" "$ROOT/mygo.json"' EXIT
 plutil -replace ios.distribution -string development mygo.json
@@ -53,6 +53,8 @@ IPA=$(ls -t build/ios-arm64/*.ipa | head -1)
 
 ditto -x -k "$IPA" "$OUT/unzipped"
 APP=$(ls -d "$OUT"/unzipped/Payload/*.app)
+# iCloud の entitlements を Xcode と同じ形にする。書き出しの署名はこれを引き継ぐ。
+scripts/sign-icloud.sh "$APP"
 
 # 2. 審査で落ちる・アップロードで弾かれるものを見る。
 check_app() {
@@ -74,6 +76,16 @@ check_app() {
         && p CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName >/dev/null \
         && ok "アイコン" || fail "アイコン（Assets.car と CFBundleIcons、CFBundleIcons~ipad）がない"
     local exe="$app/$(p CFBundleExecutable)"
+    # iCloud と同期（sync.go）に要る 3 つ。
+    local ent key; ent=$(mktemp -t nanopaper-ent)
+    codesign -d --entitlements - --xml "$app" 2>/dev/null > "$ent" || true
+    for key in icloud-container-identifiers ubiquity-container-identifiers; do
+        [ "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.$key:0" "$ent" 2>/dev/null)" = iCloud.$BUNDLE_ID ] \
+            && ok "$key" || fail "$key に iCloud.$BUNDLE_ID がない"
+    done
+    [ "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.icloud-services:0" "$ent" 2>/dev/null)" = CloudDocuments ] \
+        && ok "icloud-services（CloudDocuments）" || fail "icloud-services に CloudDocuments がない"
+    rm -f "$ent"
     # 開発中だけのもの（MyGo のインスペクタ）と、Apple の非公開 API の名前。
     strings "$exe" > "$OUT/strings.txt"
     grep -qE "mygo-inspector|MYGO_INSPECTOR=1" "$OUT/strings.txt" && fail "インスペクタが入っている" || ok "インスペクタなし"

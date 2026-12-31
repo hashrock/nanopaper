@@ -12,6 +12,7 @@
 ```sh
 go tool mygo dev                      # macOS
 go tool mygo dev -platform ios        # iPad / iOS Simulator（-device <名前|UDID>）
+scripts/dev-device.sh <名前|UDID>      # 実機に Dev を入れる（iCloud の使える署名）
 go test ./...
 ```
 
@@ -109,8 +110,9 @@ iPad で Metal のパイプラインを特殊化する（[#3532](https://github.
   いればもう片方へ写し、両方変わっていれば iCloud 側を「（別の版）」として別の絵に残す。ファイルがないことは削除とみなさない
   （サインアウトでも消えて見えるため）。削除は `<id>.deleted` で伝え、受けた側は中身が同じときだけ `trash/` へ移す。
   開いている絵は、描いている途中には置き換えない。App ID に iCloud（iCloud Documents）とコンテナ、それを含む
-  プロファイルが要る。`scripts/appstore.sh` はワイルドカードの
-  プロファイルで作るので、その署名も直してから `cloudReady` を true にする。それまで設定にスイッチは出ない。
+  プロファイルが要る。MyGo の署名は `icloud-services` が `*` のままなので、`scripts/sign-icloud.sh` で Xcode と同じ形に
+  署名し直す（`scripts/appstore.sh` と、実機に Dev を入れる `scripts/dev-device.sh` が使う）。`mygo dev` で入れた Dev では
+  使えないことがある。設定のスイッチを隠すには `cloudReady` を false にする。
 - **選択**（`select.go`）: 移動・拡大縮小の最中は、選択中のストロークをタイルから外し
   （`hidden`）、変換をかけて毎フレーム描く。確定時には、変換後のストロークを追加して
   元のストロークを消す操作を1つの取り消し単位にする（`Document.Replace`）。こうすると
