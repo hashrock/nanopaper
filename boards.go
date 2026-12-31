@@ -698,7 +698,9 @@ func (a *app) boardBarPanel() {
 			if i < 0 || i >= len(a.doc.Boards) {
 				ui.Segmented(a.frameRatio, locales.RatioA4Portrait(), locales.RatioA4Landscape(), locales.RatioSquare(), "16:9").Label(locales.NewPageRatio())
 				ui.Spacer()
-				ui.Text(locales.DragToCreate()).Style(s.FontSize(12), s.TextColor(inkSoft))
+				if !a.phone || a.pencilSeen { // a finger moves the paper
+					ui.Text(locales.DragToCreate()).Style(s.FontSize(12), s.TextColor(inkSoft))
+				}
 				ui.PrimaryButton(locales.AddPage()).OnClick(a.addBoard)
 				return
 			}

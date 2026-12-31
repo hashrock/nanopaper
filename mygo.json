@@ -9,9 +9,10 @@
     "team": "5WLLZHK49R",
     "darkIcon": "design/icon-dark.png",
     "buildNumber": "1",
+    "orientations": ["portrait"],
     "launchScreen": { "background": "#FAF8F3" },
     "infoPlist": {
-      "UIDeviceFamily": [2],
+      "UIDeviceFamily": [1, 2],
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "ja"],
       "NSPhotoLibraryAddUsageDescription": "Used to save the drawings you export to Photos."

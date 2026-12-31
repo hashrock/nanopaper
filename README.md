@@ -5,7 +5,7 @@
   <img src="design/logo.png" width="240" alt="nanopaper">
 </picture>
 
-[MyGo](https://mygo.run/)（Go、Native UI）で作った無限キャンバスのデッサンアプリ。macOS と iPadOS で動く。
+[MyGo](https://mygo.run/)（Go、Native UI）で作った無限キャンバスのデッサンアプリ。macOS と iPadOS、iOS（iPhone、縦向き）で動く。
 
 ## セットアップ
 
@@ -132,7 +132,8 @@ iPad で Metal のパイプラインを特殊化する（[#3532](https://github.
   解像度は 1 単位 2px で、長辺は 8192px までに抑える。保存先は `Dialog.SaveCopy`
   で選ぶ（Mac は保存ダイアログ、iPad はファイル App のピッカー）。
 - **UI**（`toolbar.go`、`settings.go`）: 片側にツールの縦バー、反対側に倍率・削除・書き出し・その他（設定、すべて消去）。
-  左右は設定で入れ替えられる。
+  左右は設定で入れ替えられる。幅が 480 DIP に満たない画面（iPhone、Split View）では、ページのボタンを「…」メニューに移す。
+  機種でなく幅で決めるのは、折りたためる iPhone では開くと幅が変わるため。iPhone では、Apple Pencil を使うまで Pencil の項目を出さない。
   アイコンは [Lucide](https://lucide.dev)（ISC ライセンス、`icons/`）。
 - **ページ**（`boards.go`）: 絵の中の矩形（`Document.Boards`）。順番がページ番号になる。
   アートボード編集モードでは描画ツールが止まり、ページを選んで移動・拡大縮小する
@@ -236,7 +237,7 @@ HASHPAPER_QUALITY=/tmp/q go test -run TestQuality   # 線画のテスト画像
 
 ## App Store に出す
 
-`scripts/appstore.sh` が iPad 版の .ipa を作る（`--check-only` は Apple と通信せず、ビルドと検査だけ）。
+`scripts/appstore.sh` が iPhone・iPad 版の .ipa を作る（`--check-only` は Apple と通信せず、ビルドと検査だけ）。
 署名は Xcode の Cloud Managed Apple Distribution（nanodot・nanopic と同じ）。審査で見ること・
 App Store Connect の掲載内容は [docs/appstore.md](docs/appstore.md)。
 

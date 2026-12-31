@@ -1,4 +1,4 @@
-# App Store の審査で見ること（iPad）
+# App Store の審査で見ること（iPhone・iPad）
 
 ## アプリの中で対応済み
 
@@ -15,7 +15,7 @@
 | データが消えない | 2.1 | アプリが裏に回るとき・終わるときに、待っている書き込みをすぐ書く（以前は 300 ms 後） |
 | デバッグ機能 | 2.3.1 隠し機能 | 4 本指のデバッグ表示は外した。性能計測は環境変数 `HASHPAPER_PERF` がないと動かない |
 | 非公開 API | 2.5.1 | MyGo のビルドが Apple の非公開メソッド名を含むものを止める |
-| 対応端末 | 2.3 | iPad だけ（`UIDeviceFamily = [2]`）。iPhone を含めると iPhone のスクリーンショットと狭い画面の UI が要る |
+| 対応端末 | 2.3 | iPhone と iPad（`UIDeviceFamily = [1, 2]`）。iPhone は縦向きだけ（`mygo.json` の `ios.orientations`）。一度出すと iPhone 対応は外せないとされる |
 | 言語 | 2.3.7 | UI は英語と日本語（`locales/`、OS の優先言語で選ぶ。ほかの言語の人には英語）。`CFBundleDevelopmentRegion = en`、`CFBundleLocalizations = [en, ja]`。写真の許可の文言は `resources/ja.lproj/InfoPlist.strings` で日本語に。App Store Connect には英語の説明文とスクリーンショットも用意する |
 
 `scripts/appstore.sh` がこれらをビルドのたびに検査する（Bundle ID・版・暗号化・端末・用途の説明・起動画面・向き・
@@ -30,7 +30,8 @@ Privacy manifest・アイコン・開発用のインスペクタ、署名し直�
   サポート https://hashrock.github.io/nanopaper/support.html 、マーケティング https://hashrock.github.io/nanopaper/
   （`website/`、GitHub Actions で Pages に出す）。
 - **App のプライバシー**: 「データの収集なし」。通信をしないので、それで正しい。通信を足したら見直す。
-- **スクリーンショット**: iPad 13 インチ（2064×2752 か 2048×2732）。実際の画面だけ（2.3.3）。
+- **スクリーンショット**: iPad 13 インチ（2064×2752 か 2048×2732）と iPhone 6.9 インチ（1320×2868 か 1290×2796、1260×2736）。
+  2027 年 4 月から、iOS 27.1 SDK 以降で作るなら iPhone Duo（1398×2034 と 2007×2853）も要る。実際の画面だけ（2.3.3）。
   Apple Pencil の写真を使うなら Apple のマーケティングガイドラインに従う。
 - **説明文**: アプリにない機能を書かない（2.3.1）。
 - **審査メモ**: 「ログイン不要。指で描けます。2 本指でパン・ズーム、2 本指タップで取り消し。

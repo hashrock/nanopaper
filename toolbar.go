@@ -111,7 +111,7 @@ func (a *app) controls(toolsRight bool) {
 	sizeOpen := a.sizeOpen
 
 	// The tools, top to bottom; the size; undo and redo.
-	railAt, actionsAt, sizeSide, pagesSide := s.Left(14), s.Right(14), ui.SideRight, ui.SideBottom
+	railAt, actionsAt, sizeSide := s.Left(14), s.Right(14), ui.SideRight
 	if toolsRight {
 		railAt, actionsAt, sizeSide = s.Right(14), s.Left(14), ui.SideLeft
 	}
@@ -181,7 +181,7 @@ func (a *app) controls(toolsRight bool) {
 			a.colorPanel()
 		}, ui.Placement{Side: sizeSide, Align: s.Center, Offset: 10})
 		a.layersButton(sizeSide)
-		if a.touchscreen {
+		if a.penControls() {
 			// Fingers draw (lit), or pan with the pencil drawing.
 			ui.Box().Style(rule)
 			iconButton(iconPointer, locales.DrawWithFingers()).Style(openBtn).Checked(func() bool { return a.pencilOnly.Get() == 0 }).
@@ -192,15 +192,36 @@ func (a *app) controls(toolsRight bool) {
 		iconButton(iconRedo, locales.RedoKey()).Disabled(func() bool { return !a.canRedo.Get() }).OnClick(a.redo)
 	})
 
-	// The zoom, what acts on the selection or the drawing, and the rest.
+	// The zoom, what acts on the selection or the drawing, and the rest. In a
+	// narrow window (an iPhone, Split View) the two panels meet with a
+	// selection: the pages go into the menu.
+	size := ui.Current().Size()
+	narrow := ui.NewMemo(func() bool { return size.Get().Width < narrowWidth })
 	a.panel(ui.Row()).Style(s.Top(14), actionsAt).Children(func() {
-		// The gallery, once the app has a library (not in tests).
-		iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
-			Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)
-		ui.Button(func() string { return a.zoomText.Get() }).Label(locales.ResetView()).Tooltip(locales.ResetViewKey()).
-			Style(iconBtn, s.Width(56), s.FontSize(13), tnum).
-			OnClick(a.resetView)
-		iconButton(iconTrash, locales.DeleteSelection()).Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
+		ui.Show(narrow,
+			func() { a.actions(true, pagesOpen) },
+			func() { a.actions(false, pagesOpen) })
+	})
+}
+
+// narrowWidth is the width, in DIPs, under which the actions are fewer: the
+// tools and all of the actions, side by side, and some air.
+const narrowWidth = 480
+
+// penControls reports whether the controls of the pencil show: on an iPad,
+// and where a pencil has drawn.
+func (a *app) penControls() bool { return a.touchscreen && (!a.phone || a.pencilSeen) }
+
+// actions makes the buttons of the actions' panel, fewer when narrow.
+func (a *app) actions(narrow bool, pagesOpen *ui.Signal[bool]) {
+	// The gallery, once the app has a library (not in tests).
+	iconButton(iconGrid, locales.DrawingsKey()).Hidden(func() bool { return a.docName.Get() == "" }).
+		Tooltip(func() string { return locales.DrawingsOf(a.docName.Get()) }).OnClick(a.showGallery)
+	ui.Button(func() string { return a.zoomText.Get() }).Label(locales.ResetView()).Tooltip(locales.ResetViewKey()).
+		Style(iconBtn, s.Width(56), s.FontSize(13), tnum).
+		OnClick(a.resetView)
+	iconButton(iconTrash, locales.DeleteSelection()).Hidden(func() bool { return !a.hasSel.Get() }).OnClick(a.deleteSelection)
+	if !narrow {
 		iconButton(iconFrame, locales.Artboards()).Checked(a.boardMode).OnClick(func() {
 			if a.boardMode.Peek() {
 				a.stopBoards()
@@ -209,51 +230,59 @@ func (a *app) controls(toolsRight bool) {
 			}
 		})
 		pages := iconButton(iconPages, locales.Pages()).Style(openBtn).Checked(pagesOpen).OnClick(func() { pagesOpen.Set(!pagesOpen.Peek()) })
-		a.pagesPanel(pages, pagesOpen, pagesSide)
-		iconButton(iconDownload, locales.ExportPNG()).
-			Disabled(func() bool { return a.exporting.Get() != "" }).
-			Tooltip(func() string {
-				if t := a.exporting.Get(); t != "" {
-					return t
-				}
-				return locales.ExportPNG()
-			}).
-			Menu(func(m *ui.Menu) {
-				m.Item(locales.ExportScreen()).OnClick(a.exportScreen)
-				if a.sel.any() {
-					m.Item(locales.ExportSelection()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
-				} else {
-					m.Item(locales.ExportDrawing()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
-				}
-				m.Item(locales.EditArtboardsMenu()).OnClick(a.startBoards)
-				m.Separator()
-				m.Item(locales.ExportAllPages(len(a.doc.Boards))).
-					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
-				m.Item(locales.ExportPagesZip()).
-					Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPagesZip)
-			})
-		iconButton(iconMore, locales.More()).Menu(func(m *ui.Menu) {
-			if a.current != "" {
-				m.Item(locales.NewDrawing()).Shortcut(ui.Cmd, ui.KeyN).OnClick(a.newDrawing)
-				m.Item(locales.Open()).Shortcut(ui.Cmd, ui.KeyO).OnClick(a.showGallery)
-				m.Item(locales.RenameMenu()).OnClick(func() {
-					a.renaming = a.current
-					a.renameText.Set(a.docName.Peek())
-					a.renameOpen.Set(true)
-				})
-				m.Item(locales.Duplicate()).OnClick(func() { a.duplicateDrawing(a.current) })
-				m.Separator()
+		a.pagesPanel(pages, pagesOpen, ui.SideBottom)
+	}
+	iconButton(iconDownload, locales.ExportPNG()).
+		Disabled(func() bool { return a.exporting.Get() != "" }).
+		Tooltip(func() string {
+			if t := a.exporting.Get(); t != "" {
+				return t
 			}
-			m.Item(locales.SettingsMenu()).Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
+			return locales.ExportPNG()
+		}).
+		Menu(func(m *ui.Menu) {
+			m.Item(locales.ExportScreen()).OnClick(a.exportScreen)
+			if a.sel.any() {
+				m.Item(locales.ExportSelection()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+			} else {
+				m.Item(locales.ExportDrawing()).Shortcut(ui.Cmd, ui.KeyE).OnClick(a.export)
+			}
+			m.Item(locales.EditArtboardsMenu()).OnClick(a.startBoards)
 			m.Separator()
-			m.Item(locales.ClearAll()).Danger().OnClick(func() {
-				a.restBoards()
-				a.clearSelection()
-				a.doc.Clear()
-				a.afterChange()
+			m.Item(locales.ExportAllPages(len(a.doc.Boards))).
+				Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
+			m.Item(locales.ExportPagesZip()).
+				Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPagesZip)
+		})
+	more := iconButton(iconMore, locales.More()).Menu(func(m *ui.Menu) {
+		if a.current != "" {
+			m.Item(locales.NewDrawing()).Shortcut(ui.Cmd, ui.KeyN).OnClick(a.newDrawing)
+			m.Item(locales.Open()).Shortcut(ui.Cmd, ui.KeyO).OnClick(a.showGallery)
+			m.Item(locales.RenameMenu()).OnClick(func() {
+				a.renaming = a.current
+				a.renameText.Set(a.docName.Peek())
+				a.renameOpen.Set(true)
 			})
+			m.Item(locales.Duplicate()).OnClick(func() { a.duplicateDrawing(a.current) })
+			m.Separator()
+		}
+		if narrow {
+			m.Item(locales.EditArtboardsMenu()).OnClick(a.startBoards)
+			m.Item(locales.Pages()).OnClick(func() { pagesOpen.Set(true) })
+			m.Separator()
+		}
+		m.Item(locales.SettingsMenu()).Shortcut(ui.Cmd, ui.KeyComma).OnClick(func() { a.settingsOpen.Set(true) })
+		m.Separator()
+		m.Item(locales.ClearAll()).Danger().OnClick(func() {
+			a.restBoards()
+			a.clearSelection()
+			a.doc.Clear()
+			a.afterChange()
 		})
 	})
+	if narrow {
+		a.pagesPanel(more, pagesOpen, ui.SideBottom)
+	}
 }
 
 // sizeFlash shows the size a second beside the size's button as it

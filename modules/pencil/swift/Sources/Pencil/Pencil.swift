@@ -90,6 +90,8 @@ final class PencilTracker: Tracker {
         }
     }
 
+    func onPhone() -> Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     private func attachAll() {
         if observers.isEmpty {
             // Windows made later (a scene connecting, a window becoming key).
