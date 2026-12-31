@@ -37,8 +37,9 @@ type settings struct {
 	// PencilSeen says a pencil was used, which sets it once.
 	PencilOnly bool `json:"pencilOnly,omitempty"`
 	PencilSeen bool `json:"pencilSeen,omitempty"`
-	// FingerEven draws a finger's lines even, not varied with its speed.
-	FingerEven bool `json:"fingerEven,omitempty"`
+	// Finger is how a finger's lines come out (finger.go), none for the
+	// standard.
+	Finger *fingerFeel `json:"finger,omitempty"`
 	// Ink is the color drawn with, and Palette those to choose from, nil for
 	// the standard (color.go). Color was the first, one of the standard ones,
 	// before there were others.
@@ -82,6 +83,10 @@ func (a *app) settingsNow() settings {
 		curve = &c
 	}
 	ink := a.color.Peek()
+	var feel *fingerFeel
+	if f := a.feelNow(); f != feelStandard {
+		feel = &f
+	}
 	return settings{
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
@@ -95,7 +100,7 @@ func (a *app) settingsNow() settings {
 		Current:      a.current,
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
-		FingerEven:   !a.fingerVary.Peek(),
+		Finger:       feel,
 		Ink:          &ink,
 		Palette:      a.palette.Peek(),
 		Fade:         fadeOf(a.opacity.Peek()),
@@ -132,7 +137,11 @@ func (a *app) applySettings(st settings) {
 	}
 	a.pencilOnly.Set(only)
 	a.pencilSeen = st.PencilSeen
-	a.fingerVary.Set(!st.FingerEven)
+	feel := feelStandard
+	if st.Finger != nil && st.Finger.valid() {
+		feel = *st.Finger
+	}
+	a.setFeel(feel)
 	curve := curveStandard
 	if st.PenCurve != nil && st.PenCurve.valid() {
 		curve = *st.PenCurve
@@ -159,6 +168,39 @@ func (a *app) settingsDialog() {
 	a.dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Label(locales.Settings()).Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
 		ui.Text(locales.Settings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
+		if a.touchscreen {
+			ui.Tabs(a.settingsTab, locales.General(), locales.Fingers())
+			ui.TabPanels(a.settingsTab, a.generalSettings, a.fingerSettings)
+		} else {
+			a.generalSettings()
+		}
+		ui.Row().Style(s.Justify(s.End)).Children(func() {
+			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
+		})
+	})
+
+	// The paper is the drawing's own.
+	ui.Effect(func() { a.setPaper(Paper(a.paper.Get())) })
+
+	// Saved as they change, once the app has a folder to keep them in.
+	ui.Effect(func() {
+		a.toolSide.Get()
+		a.exportSize.Get()
+		a.exportBack.Get()
+		a.pageFlow.Get()
+		a.pagePreview.Get()
+		a.moveArt.Get()
+		a.pencilSmooth.Get()
+		a.pencilOnly.Get()
+		if a.dataDir != "" {
+			saveSettings(a.dataDir, a.settingsNow())
+		}
+	})
+}
+
+// generalSettings is the settings but those with a tab of their own.
+func (a *app) generalSettings() {
+	ui.Column().Style(s.Gap(16)).Children(func() {
 		ui.Box().Style(settingRow).Children(func() {
 			ui.Text(locales.ToolbarSide()).Style(s.TextColor(ink))
 			ui.Segmented(a.toolSide, locales.Left(), locales.Right()).Label(locales.ToolbarSide())
@@ -192,32 +234,6 @@ func (a *app) settingsDialog() {
 				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
 				ui.Segmented(a.pencilOnly, locales.FingersAndPen(), locales.PencilOnly()).Label(locales.DrawWith())
 			})
-			ui.Box().Style(settingRow).Children(func() {
-				ui.Text(locales.FingerVary()).Style(s.TextColor(ink))
-				ui.Switch(a.fingerVary, "").Label(locales.FingerVary())
-			})
-		}
-		ui.Row().Style(s.Justify(s.End)).Children(func() {
-			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
-		})
-	})
-
-	// The paper is the drawing's own.
-	ui.Effect(func() { a.setPaper(Paper(a.paper.Get())) })
-
-	// Saved as they change, once the app has a folder to keep them in.
-	ui.Effect(func() {
-		a.toolSide.Get()
-		a.exportSize.Get()
-		a.exportBack.Get()
-		a.pageFlow.Get()
-		a.pagePreview.Get()
-		a.moveArt.Get()
-		a.pencilSmooth.Get()
-		a.pencilOnly.Get()
-		a.fingerVary.Get()
-		if a.dataDir != "" {
-			saveSettings(a.dataDir, a.settingsNow())
 		}
 	})
 }

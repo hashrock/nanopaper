@@ -87,6 +87,7 @@ type app struct {
 	// toolSide is where the tools are: 0 at the left, 1 at the right.
 	toolSide     *ui.Signal[int]
 	settingsOpen *ui.Signal[bool]
+	settingsTab  *ui.Signal[int]
 	// penCurve shapes the pen's pressure, curve is its dialog and penRaw
 	// the pencil's pressure before it (pencurve.go).
 	penCurve *ui.Signal[penCurve]
@@ -211,10 +212,10 @@ type app struct {
 	// pencil, a finger), else 0 for now.
 	smooth  smoother
 	sampleT float64
-	// finger is the pressure made up for a finger's stroke, while
-	// fingerVary (finger.go).
-	finger     fingerLine
-	fingerVary *ui.Signal[bool]
+	// finger is the pressure made up for a finger's stroke (finger.go),
+	// fingerPad how it is set (fingerpad.go).
+	finger    fingerLine
+	fingerPad fingerPad
 }
 
 var start = time.Now()
@@ -248,7 +249,8 @@ func newApp() *app {
 		docName:      ui.NewSignal(""),
 		sizeOpen:     ui.NewSignal(false),
 		pencilOnly:   ui.NewSignal(0),
-		fingerVary:   ui.NewSignal(true),
+		fingerPad:    newFingerPad(),
+		settingsTab:  ui.NewSignal(0),
 		galleryOpen:  ui.NewSignal(false),
 		drawingsVer:  ui.NewSignal(0),
 		renameOpen:   ui.NewSignal(false),
@@ -757,14 +759,19 @@ func (a *app) move(pt ui.Point, pressure float32) {
 // live stroke.
 func (a *app) addSample(pt ui.Point, pressure float32) {
 	x, y := a.view.ToWorld(pt.X, pt.Y)
-	last := a.cur.Pts[len(a.cur.Pts)-1]
-	// Drop samples closer than a third of a DIP: they only add segments.
-	if dx, dy := x-last.X, y-last.Y; dx*dx+dy*dy < sq(0.33/a.view.Zoom) {
-		a.cur.Pts[len(a.cur.Pts)-1].Pressure = max(last.Pressure, pressure)
-	} else {
-		a.cur.Pts = append(a.cur.Pts, Point{x, y, pressure})
-	}
+	a.cur.addSample(x, y, pressure, a.view.Zoom)
 	a.cur.grow()
+}
+
+// addSample adds a sample drawn in a view at zoom.
+func (s *Stroke) addSample(x, y, pressure, zoom float32) {
+	last := &s.Pts[len(s.Pts)-1]
+	// Drop samples closer than a third of a DIP: they only add segments.
+	if dx, dy := x-last.X, y-last.Y; dx*dx+dy*dy < sq(0.33/zoom) {
+		last.Pressure = max(last.Pressure, pressure)
+	} else {
+		s.Pts = append(s.Pts, Point{x, y, pressure})
+	}
 }
 
 func (a *app) end(pt ui.Point, canceled bool) {
@@ -819,7 +826,7 @@ func (a *app) end(pt ui.Point, canceled bool) {
 		return
 	}
 	if a.finger.on {
-		a.finger.finish(st, a.now())
+		a.finger.finish(st, a.now(), a.view.Zoom)
 	}
 	a.doc.Add(st)
 	a.afterChange()

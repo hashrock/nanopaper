@@ -1006,16 +1006,100 @@ func (msgs Messages) DrawWith() string {
 	return Catalog.Format(msgs.locale, "drawWith", nil)
 }
 
-// FingerVary says "Vary finger lines with speed"
+// General says "General"
 // in the language the app shows.
-func FingerVary() string {
-	return Catalog.Say("fingerVary", nil)
+func General() string {
+	return Catalog.Say("general", nil)
 }
 
-// FingerVary says "Vary finger lines with speed"
+// General says "General"
 // in the language of msgs.
-func (msgs Messages) FingerVary() string {
-	return Catalog.Format(msgs.locale, "fingerVary", nil)
+func (msgs Messages) General() string {
+	return Catalog.Format(msgs.locale, "general", nil)
+}
+
+// Fingers says "Fingers"
+// in the language the app shows.
+func Fingers() string {
+	return Catalog.Say("fingers", nil)
+}
+
+// Fingers says "Fingers"
+// in the language of msgs.
+func (msgs Messages) Fingers() string {
+	return Catalog.Format(msgs.locale, "fingers", nil)
+}
+
+// TryFinger says "Try with a finger"
+// in the language the app shows.
+func TryFinger() string {
+	return Catalog.Say("tryFinger", nil)
+}
+
+// TryFinger says "Try with a finger"
+// in the language of msgs.
+func (msgs Messages) TryFinger() string {
+	return Catalog.Format(msgs.locale, "tryFinger", nil)
+}
+
+// TaperIn says "Start taper"
+// in the language the app shows.
+func TaperIn() string {
+	return Catalog.Say("taperIn", nil)
+}
+
+// TaperIn says "Start taper"
+// in the language of msgs.
+func (msgs Messages) TaperIn() string {
+	return Catalog.Format(msgs.locale, "taperIn", nil)
+}
+
+// TaperOut says "End taper"
+// in the language the app shows.
+func TaperOut() string {
+	return Catalog.Say("taperOut", nil)
+}
+
+// TaperOut says "End taper"
+// in the language of msgs.
+func (msgs Messages) TaperOut() string {
+	return Catalog.Format(msgs.locale, "taperOut", nil)
+}
+
+// SpeedVary says "Speed effect"
+// in the language the app shows.
+func SpeedVary() string {
+	return Catalog.Say("speedVary", nil)
+}
+
+// SpeedVary says "Speed effect"
+// in the language of msgs.
+func (msgs Messages) SpeedVary() string {
+	return Catalog.Format(msgs.locale, "speedVary", nil)
+}
+
+// Steady says "Smoothing after"
+// in the language the app shows.
+func Steady() string {
+	return Catalog.Say("steady", nil)
+}
+
+// Steady says "Smoothing after"
+// in the language of msgs.
+func (msgs Messages) Steady() string {
+	return Catalog.Format(msgs.locale, "steady", nil)
+}
+
+// BackToStandard says "Reset to standard"
+// in the language the app shows.
+func BackToStandard() string {
+	return Catalog.Say("backToStandard", nil)
+}
+
+// BackToStandard says "Reset to standard"
+// in the language of msgs.
+func (msgs Messages) BackToStandard() string {
+	return Catalog.Format(msgs.locale, "backToStandard", nil)
 }
 
 // FingersAndPen says "Fingers and pen"
