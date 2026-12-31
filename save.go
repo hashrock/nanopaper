@@ -32,7 +32,11 @@ import (
 //	              if any is not opaque, n × opacity:byte, of 100
 //
 // A stroke's record may go on past its samples: layer:uvarint, the ID of
-// its layer (else 0), and after it opacity:byte, of 100 (else opaque). Its brush 3 is a fill, its samples the corners.
+// its layer (else 0), and after it opacity:byte, of 100 (else opaque), and
+// after that, for a piece of a stroke erased in part (cut.go), from:f32
+// to:f32 place:uvarint: the part of the curve it is, and one more than the
+// index of the stroke in whose place it draws (0: its own). Its brush 3 is a
+// fill, its samples the corners.
 // Versions before ignore what follows the samples and records of kinds
 // they do not know.
 //
@@ -69,11 +73,17 @@ func appendStrokeRecord(b []byte, s *Stroke) []byte {
 		qx, qy = x, y
 		p = append(p, byte(math.Round(float64(min(max(pt.Pressure, 0), 1))*255)))
 	}
-	if s.Layer != 0 || s.Fade != 0 {
+	cut := !s.Cut.whole()
+	if s.Layer != 0 || s.Fade != 0 || cut {
 		p = binary.AppendUvarint(p, uint64(s.Layer))
 	}
-	if s.Fade != 0 {
+	if s.Fade != 0 || cut {
 		p = append(p, byte(percentOf(s.Fade)))
+	}
+	if cut {
+		p = binary.LittleEndian.AppendUint32(p, math.Float32bits(s.Cut.From))
+		p = binary.LittleEndian.AppendUint32(p, math.Float32bits(s.Cut.To))
+		p = binary.AppendUvarint(p, uint64(s.place))
 	}
 	b = append(b, 'S')
 	b = binary.AppendUvarint(b, uint64(len(p)))
@@ -199,6 +209,16 @@ func decodeStroke(p []byte) (*Stroke, error) {
 			s.Layer = int(l)
 			if len(p) > k {
 				s.Fade = fadeOf(float64(p[k]))
+				p = p[k+1:]
+				if c := (Cut{}); len(p) > 8 {
+					c.From, c.To = f32(0), f32(4)
+					if c.validFor(len(s.Pts)) {
+						s.Cut = c
+					}
+					if at, k := binary.Uvarint(p[8:]); k > 0 {
+						s.place = int(at)
+					}
+				}
 			}
 		}
 	}
@@ -227,6 +247,9 @@ func readLog(data []byte) (strokes []*Stroke, boards []Board, layers []Layer, st
 			s, err := decodeStroke(rec)
 			if err != nil {
 				return strokes, boards, layers, stale, err
+			}
+			if s.place > len(strokes) || s.place < 0 {
+				s.place = 0
 			}
 			strokes = append(strokes, s)
 		case 'D', 'U':
@@ -276,9 +299,19 @@ func load(dir string) (doc *Document, view [3]float32, compact bool) {
 			view = v
 		}
 	}
-	for _, s := range strokes {
-		if s.deleted {
-			continue
+	var kept []placed
+	for i, s := range strokes {
+		if !s.deleted {
+			kept = append(kept, placeOf(s, i))
+		}
+	}
+	// The pieces of strokes erased in part go where those were, and the log
+	// is written so.
+	inPlace(kept)
+	for _, k := range kept {
+		s := k.st
+		if s.place > 0 {
+			s.place, compact = 0, true
 		}
 		s.unbuilt = true
 		s.roughBounds()
