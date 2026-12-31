@@ -129,8 +129,13 @@ type app struct {
 	// live stroke but never kept.
 	predicted []Point
 
-	// Erasing: the strokes erased by this drag, and the eraser's circle.
+	// eraseParts: the eraser takes the parts of strokes it touches (1,
+	// cut.go), or all of each (0).
+	eraseParts *ui.Signal[int]
+	// Erasing: the strokes erased by this drag, whole or in part, and the
+	// eraser's circle.
 	erasing    []int
+	partly     bool // eraseParts, as this drag began
 	eraserAt   ui.Point
 	showEraser bool
 	// turnOff is where paintTurned moved the canvas's corner to, in the
@@ -247,6 +252,7 @@ func newApp() *app {
 		layersOpen:   ui.NewSignal(false),
 		zoomText:     ui.NewSignal("100%"),
 		pencilSmooth: ui.NewSignal(0),
+		eraseParts:   ui.NewSignal(0),
 		paper:        ui.NewSignal(0),
 		docName:      ui.NewSignal(""),
 		sizeOpen:     ui.NewSignal(false),
@@ -694,7 +700,7 @@ func (a *app) begin(pt ui.Point, pressure float32) {
 		return
 	}
 	if tool == ToolEraser {
-		a.erasing = a.erasing[:0]
+		a.erasing, a.partly = a.erasing[:0], a.eraseParts.Peek() == 1
 		a.eraserAt, a.showEraser = pt, true
 		a.eraseAt(pt)
 		a.canvas.Repaint()
@@ -798,6 +804,16 @@ func (a *app) end(pt ui.Point, canceled bool) {
 		a.fillEnd(canceled)
 		return
 	}
+	if a.erasing != nil && a.partly {
+		a.finishParts(canceled)
+		a.erasing = nil
+		if canceled {
+			a.canvas.Repaint()
+			return
+		}
+		a.afterChange()
+		return
+	}
 	if a.erasing != nil {
 		if canceled {
 			// Nothing erased: the strokes it took come back (a second
@@ -843,6 +859,10 @@ func (a *app) eraseAt(pt ui.Point) {
 	}
 	x, y := a.view.ToWorld(pt.X, pt.Y)
 	rad := a.eraserRadius() / a.view.Zoom
+	if a.partly {
+		a.erasePartsAt(x, y, rad)
+		return
+	}
 	for i, st := range a.doc.Strokes {
 		if !st.deleted && st.hit(x, y, rad) && a.onActive(st) {
 			a.doc.setDeleted(st, true)
