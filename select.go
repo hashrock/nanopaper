@@ -176,13 +176,13 @@ func (a *app) lassoPick(lasso []ui.Point) []int {
 		if st.deleted || !st.bounds.Intersects(lb) || len(st.Pts) == 0 || !a.onActive(st) {
 			continue
 		}
-		in := 0
-		for _, p := range st.Pts {
+		in, pts := 0, st.shownPts()
+		for _, p := range pts {
 			if inPolygon(poly, p.X, p.Y) {
 				in++
 			}
 		}
-		if 2*in >= len(st.Pts) {
+		if 2*in >= len(pts) {
 			idx = append(idx, i)
 		}
 	}
@@ -243,7 +243,7 @@ func (a *app) commitTransform() {
 // transformed returns a copy of the stroke at k·w + (tx, ty), its width
 // scaled too.
 func (s *Stroke) transformed(k, tx, ty float32) *Stroke {
-	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Fade: s.Fade, Layer: s.Layer, Pts: make([]Point, len(s.Pts))}
+	t := &Stroke{Brush: s.Brush, Size: s.Size * k, Color: s.Color, Flow: s.Flow, Fade: s.Fade, Layer: s.Layer, Cut: s.Cut, Pts: make([]Point, len(s.Pts))}
 	for i, p := range s.Pts {
 		t.Pts[i] = Point{X: p.X*k + tx, Y: p.Y*k + ty, Pressure: p.Pressure}
 	}

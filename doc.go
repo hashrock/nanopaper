@@ -77,6 +77,16 @@ type Stroke struct {
 	Pts  []Point
 	// Layer is the ID of the layer it is on (layers.go).
 	Layer int
+	// Cut is the part of the curve through Pts it is, for a piece left of a
+	// stroke erased in part (cut.go).
+	Cut Cut
+	// place, unless 0, is one more than the index in Document.Strokes of the
+	// stroke it was cut from: it draws where that one did.
+	place int
+	// cutting says the eraser is taking parts of it, pieces being what is
+	// left, drawn in its stead.
+	cutting bool
+	pieces  []*Stroke
 
 	deleted bool
 	bounds  Rect
@@ -239,6 +249,10 @@ func (s *Stroke) build() {
 	s.live = nil
 	if s.Brush == BrushFill {
 		s.buildFill()
+		return
+	}
+	if !s.Cut.whole() {
+		s.buildCut()
 		return
 	}
 	s.buildFrom(0)
@@ -492,7 +506,10 @@ func (d *Document) takeJournal() []byte {
 }
 
 // touch tells that s was added, erased or brought back.
-func (d *Document) touch(s *Stroke) {
+func (d *Document) touch(s *Stroke) { d.touchRect(s.bounds) }
+
+// touchRect tells that what is drawn in r, in world units, changed.
+func (d *Document) touchRect(r Rect) {
 	d.version++
 	if d.dirtyAll {
 		return
@@ -501,7 +518,7 @@ func (d *Document) touch(s *Stroke) {
 		d.dirty, d.dirtyAll = nil, true
 		return
 	}
-	d.dirty = append(d.dirty, s.bounds)
+	d.dirty = append(d.dirty, r)
 }
 
 // takeDirty returns where the drawing changed since the last call.
