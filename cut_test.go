@@ -286,6 +286,8 @@ func TestErasePartShots(t *testing.T) {
 	a := newApp()
 	tt := ui.NewTester(a.layout, 800, 600)
 	tt.SetScale(2)
+	tt.SetLocale("ja")
+	defer tt.SetLocale("")
 	for i, b := range []Brush{BrushInk, BrushPencilFaint, BrushPencilSmoothFaint} {
 		a.doc.Add(wave(b, 5, 170, 170+float32(i)*130))
 	}

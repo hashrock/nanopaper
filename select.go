@@ -6,8 +6,9 @@ import (
 )
 
 // Selecting: the lasso picks the strokes it encloses; dragging inside
-// their box moves them and dragging a corner scales them about the
-// opposite one. A move or a scale is one undoable change, made as the
+// their box moves them, dragging a corner scales them about the
+// opposite one, and dragging the round handle off the box turns them about
+// its middle (selturn.go). Each is one undoable change, made as the
 // strokes moved added and the strokes before erased, so that undo, the
 // eraser and the saved log need nothing more.
 
@@ -25,6 +26,7 @@ type selection struct {
 	anchor    Point    // scale: the corner that stays, in world units
 	corner    Point    // scale: the corner taken, in world units
 	scaling   bool
+	turn      selTurn // turning them
 	// shapes are the filled ones of the strokes moving, each a picture made
 	// once as they are taken: made each frame, at the pixels it then has, one
 	// as large as the canvas takes longer than a frame.
@@ -84,6 +86,9 @@ func (a *app) selBox() (x0, y0, x1, y1 float32) {
 
 // selBegin starts a lasso, a move or a scale at pt.
 func (a *app) selBegin(pt ui.Point) {
+	if a.selTurnBegin(pt) {
+		return
+	}
 	if i := a.pageAt(pt); i >= 0 {
 		a.pageDragBegin(i, pt)
 		return
@@ -117,6 +122,8 @@ func (a *app) selMove(pt ui.Point) {
 		return
 	}
 	switch {
+	case a.sel.turn.on:
+		a.selTurnMove(pt)
 	case a.sel.xf && a.sel.scaling:
 		// Uniform scale about the anchor: how far along the diagonal from
 		// the anchor to the corner taken the pointer is.
@@ -219,21 +226,25 @@ func (a *app) cancelTransform() {
 		st.hidden = false
 		a.doc.touch(st)
 	}
-	a.sel.xf, a.sel.shapes = false, nil
+	a.sel.xf, a.sel.shapes, a.sel.turn = false, nil, selTurn{}
 	a.sel.easel.drop()
 }
 
 // commitTransform replaces the strokes selected with them moved, as one
 // undoable change, and selects those.
 func (a *app) commitTransform() {
-	k, tx, ty := a.sel.k, a.sel.tx, a.sel.ty
+	k, tx, ty, turn := a.sel.k, a.sel.tx, a.sel.ty, a.sel.turn
 	a.cancelTransform()
-	if k == 1 && tx == 0 && ty == 0 {
+	if k == 1 && tx == 0 && ty == 0 && turn.by == 0 {
 		return
 	}
 	moved := make([]*Stroke, len(a.sel.idx))
 	for n, i := range a.sel.idx {
-		moved[n] = a.doc.Strokes[i].transformed(k, tx, ty)
+		if st := a.doc.Strokes[i]; turn.on {
+			moved[n] = st.turned(turn.by, a.sel.middle())
+		} else {
+			moved[n] = st.transformed(k, tx, ty)
+		}
 	}
 	added := a.doc.Replace(a.sel.idx, moved)
 	a.setSelection(added)
@@ -273,35 +284,18 @@ var (
 // paintSelection draws the strokes being moved, the selection's box and
 // handles, and the lasso; r is the canvas.
 func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
-	v := a.view
 	if a.sel.xf {
-		// The strokes moving: drawn where k·w + t shows.
-		k := a.sel.k
-		t := target{
-			zoom:   v.Zoom * k,
-			ox:     r.X + v.TX + v.Zoom*a.sel.tx,
-			oy:     r.Y + v.TY + v.Zoom*a.sel.ty,
-			unitPx: p.Scale(),
-			clip:   Rect{r.X, r.Y, r.X + r.W, r.Y + r.H},
-			paper:  a.doc.Paper,
-		}
-		moving := make([]*Stroke, len(a.sel.idx))
-		for n, i := range a.sel.idx {
-			moving[n] = a.doc.Strokes[i]
-		}
-		px := v.Zoom * p.Scale()
-		e := &a.sel.easel
-		e.begin()
-		pl := e.plan(p, moving, a.doc.Layers, t, 0, func(p *ui.Painter, st *Stroke, t target) { a.paintShape(p, st, t, px) })
-		e.end()
-		pl.show(p)
+		a.paintSelTurned(p, r, func(clip Rect) { a.paintMoving(p, r, clip) })
 	}
 	if a.sel.any() {
-		x0, y0, x1, y1 := a.selBox()
-		x0, y0, x1, y1 = x0+r.X, y0+r.Y, x1+r.X, y1+r.Y
-		drawLine(p, r, []ui.Point{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}, true, 1, dashes{4, 3}, selColor)
-		for _, c := range [4][2]float32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
-			h := ui.Rect{X: c[0] - handleSize/2, Y: c[1] - handleSize/2, W: handleSize, H: handleSize}
+		c := a.selCorners()
+		for i := range c {
+			c[i].X, c[i].Y = c[i].X+r.X, c[i].Y+r.Y
+		}
+		a.paintTurnHandle(p, r)
+		drawLine(p, r, c[:], true, 1, dashes{4, 3}, selColor)
+		for _, c := range c {
+			h := ui.Rect{X: c.X - handleSize/2, Y: c.Y - handleSize/2, W: handleSize, H: handleSize}
 			p.Fill(h, selColor, 2)
 			p.Fill(ui.Rect{X: h.X + 1.5, Y: h.Y + 1.5, W: h.W - 3, H: h.H - 3}, handleColor, 1)
 		}
@@ -313,6 +307,30 @@ func (a *app) paintSelection(p *ui.Painter, r ui.Rect) {
 		}
 		drawLine(p, r, l, false, 1, dashes{5, 4}, lassoColor)
 	}
+}
+
+// paintMoving draws the strokes being moved, where k·w + t shows, those in
+// clip; r is the canvas.
+func (a *app) paintMoving(p *ui.Painter, r ui.Rect, clip Rect) {
+	v := a.view
+	t := target{
+		zoom:   v.Zoom * a.sel.k,
+		ox:     r.X + v.TX + v.Zoom*a.sel.tx,
+		oy:     r.Y + v.TY + v.Zoom*a.sel.ty,
+		unitPx: p.Scale(),
+		clip:   clip,
+		paper:  a.doc.Paper,
+	}
+	moving := make([]*Stroke, len(a.sel.idx))
+	for n, i := range a.sel.idx {
+		moving[n] = a.doc.Strokes[i]
+	}
+	px := v.Zoom * p.Scale()
+	e := &a.sel.easel
+	e.begin()
+	pl := e.plan(p, moving, a.doc.Layers, t, 0, func(p *ui.Painter, st *Stroke, t target) { a.paintShape(p, st, t, px) })
+	e.end()
+	pl.show(p)
 }
 
 // paintShape draws the filled shape st of those moving, at t, from its
@@ -328,7 +346,7 @@ func (a *app) paintShape(p *ui.Painter, st *Stroke, t target, px float32) {
 	}
 	dst := ui.Rect{X: b.X0*t.zoom + t.ox, Y: b.Y0*t.zoom + t.oy, W: (b.X1 - b.X0) * t.zoom, H: (b.Y1 - b.Y0) * t.zoom}
 	c := t.clip
-	drawPicture(p, bm, dst, ui.Rect{X: c.X0, Y: c.Y0, W: c.X1 - c.X0, H: c.Y1 - c.Y0}, a.angle != 0)
+	drawPicture(p, bm, dst, ui.Rect{X: c.X0, Y: c.Y0, W: c.X1 - c.X0, H: c.Y1 - c.Y0}, a.angle != 0 || a.sel.turn.by != 0)
 }
 
 // shapeMax is the most pixels a side of the picture of a shape moving.
