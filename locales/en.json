@@ -214,21 +214,10 @@
   "layerUp": "Move Layer Up",
   "layerDown": "Move Layer Down",
   "deleteLayer": "Delete Layer",
-  "mixColor": "Mix",
-  "pickColor": "Eyedropper",
-  "pickColorKey": "Take a color from the drawing (I)",
-  "savedColors": "Saved colors",
-  "savedColorN": "Saved color {n}",
-  "@savedColorN": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "saveColor": "Save this color",
-  "unsaveColor": "Remove this color from the saved ones",
-  "noSavedColors": "Save a color you made with +",
+  "mixColor": "Mix a color",
+  "pickColorKey": "Eyedropper (I)",
+  "addColor": "Add this color to the palette",
+  "removeColor": "Remove this color from the palette",
   "colorShade": "Saturation and brightness",
   "colorShadeValue": "Saturation {s}%, brightness {b}%",
   "@colorShadeValue": {

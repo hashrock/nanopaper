@@ -203,26 +203,26 @@ func TestUIShots(t *testing.T) {
 	// Colors under the pages' panels.
 	for i, b := range sb.Boards {
 		m := b.W * 0.08
-		c := []int{14, 13, 7}[i]
+		c := standard[[]int{14, 13, 7}[i]]
 		f := square(b.X+m, b.Y+m, b.W-2*m, c, 0)
 		f.Flow = 0.55
 		f.Pts[2].Y, f.Pts[3].Y = b.Y+b.H*0.38, b.Y+b.H*0.38
 		a.doc.Add(f)
 	}
-	a.doc.Add(&Stroke{Size: 3, Flow: 1.1, Color: colorOf(4, BrushPencil), Layer: 1,
+	a.doc.Add(&Stroke{Size: 3, Flow: 1.1, Color: strokeColor(colRed, BrushPencil), Layer: 1,
 		Pts: []Point{{120, 640, 0.6}, {220, 610, 0.8}, {320, 650, 0.7}, {420, 600, 0.6}}})
 	a.addLayer()
 	a.layer.Set(1)
 	a.afterChange()
-	a.color.Set(4)
+	a.color.Set(colRed)
 	a.view = View{TX: 60, TY: 40, Zoom: 1}
 	a.showZoom()
 	shot(t, tt, "ui-main.png")
 	a.sizeOpen.Set(true)
 	shot(t, tt, "ui-color.png")
 	for _, c := range [][3]uint8{{225, 29, 72}, {20, 184, 166}, {250, 204, 21}, {129, 90, 213}, {64, 160, 255}, {255, 150, 190}, {90, 60, 40}, {180, 220, 90}, {20, 60, 90}} {
-		a.pickOwn(c)
-		a.saveColor()
+		a.pickColor(c)
+		a.addColor()
 	}
 	a.mixOpen.Set(true)
 	for range 40 {

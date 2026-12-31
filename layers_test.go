@@ -6,16 +6,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// square is a fill of the palette's color c, the square of side w at (x, y).
-func square(x, y, w float32, c, layer int) *Stroke {
-	return &Stroke{Brush: BrushFill, Color: colorOf(c, BrushFill), Flow: 1, Layer: layer,
+// square is a fill of the color c, the square of side w at (x, y).
+func square(x, y, w float32, c [3]uint8, layer int) *Stroke {
+	return &Stroke{Brush: BrushFill, Color: strokeColor(c, BrushFill), Flow: 1, Layer: layer,
 		Pts: []Point{{x, y, 1}, {x + w, y, 1}, {x + w, y + w, 1}, {x, y + w, 1}}}
 }
 
-const (
-	colRed  = 4
-	colBlue = 9
-)
+var colRed, colBlue = standard[4], standard[9]
 
 // pixel returns the color at (x, y) of the canvas, in DIPs.
 func pixel(a *app, tt *ui.Tester, x, y float32) [3]uint8 {
@@ -26,8 +23,7 @@ func pixel(a *app, tt *ui.Tester, x, y float32) [3]uint8 {
 	return [3]uint8{c.R, c.G, c.B}
 }
 
-func isColor(c [3]uint8, i int) bool {
-	p := palette[i]
+func isColor(c [3]uint8, p [3]uint8) bool {
 	for k := range 3 {
 		if d := int(c[k]) - int(p[k]); d > 6 || d < -6 {
 			return false
@@ -144,7 +140,7 @@ func TestLayersSave(t *testing.T) {
 		if len(d.Strokes) != 2 || d.Strokes[0].Brush != BrushFill || d.Strokes[0].Layer != 2 || d.Strokes[1].Layer != 1 {
 			t.Fatalf("%s: strokes %v on layers %v", what, len(d.Strokes), layersOf(d))
 		}
-		if d.Strokes[0].Color != colorOf(colRed, BrushFill) {
+		if d.Strokes[0].Color != strokeColor(colRed, BrushFill) {
 			t.Errorf("%s: the fill's color %v", what, d.Strokes[0].Color)
 		}
 	}
@@ -210,12 +206,12 @@ func TestColor(t *testing.T) {
 	tt.Frame()
 	a.color.Set(colRed)
 	tt.Drag(ui.Point{X: 100, Y: 300}, ui.Point{X: 700, Y: 300})
-	if c := a.doc.Strokes[0].Color; c != colorOf(colRed, BrushPencil) {
+	if c := a.doc.Strokes[0].Color; c != strokeColor(colRed, BrushPencil) {
 		t.Fatalf("the stroke's color %v", c)
 	}
 	a.selectAll()
 	a.pickColor(colBlue)
-	if !a.doc.Strokes[0].deleted || a.doc.Strokes[1].Color != colorOf(colBlue, BrushPencil) {
+	if !a.doc.Strokes[0].deleted || a.doc.Strokes[1].Color != strokeColor(colBlue, BrushPencil) {
 		t.Fatal("picking a color did not color the selection")
 	}
 	a.undo()

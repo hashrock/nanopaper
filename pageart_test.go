@@ -34,7 +34,7 @@ func artApp(t *testing.T) (a *app, tt *ui.Tester, in []int) {
 		add(line(0, Point{X: 220, Y: 220}, Point{X: 260, Y: 260}, Point{X: 300, Y: 230})),
 		add(line(1, Point{X: 230, Y: 300}, Point{X: 280, Y: 310})),                        // another layer
 		add(line(2, Point{X: 230, Y: 330}, Point{X: 280, Y: 340})),                        // hidden
-		add(square(240, 200, 40, 2, 0)),                                                   // a fill
+		add(square(240, 200, 40, standard[2], 0)),                                         // a fill
 		add(line(0, Point{X: 180, Y: 280}, Point{X: 220, Y: 280}, Point{X: 250, Y: 285}))) // out by a third
 	add(line(0, Point{X: 150, Y: 250}, Point{X: 180, Y: 250}, Point{X: 210, Y: 250})) // in by a third
 	add(line(0, Point{X: 100, Y: 100}, Point{X: 150, Y: 120}))

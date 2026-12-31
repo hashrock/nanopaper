@@ -9,11 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The colors to draw with, in the size's popover: a palette; any other, the
-// user's own, made there (mixer.go) or taken from the drawing (pick.go); and
-// those of them the user saved, one set for all drawings. The palette's first
-// is the ink's black, a little lighter for the pencil, as before there were
-// colors.
+// The colors to draw with, in the size's popover: a palette, one for all
+// drawings, which starts as the standard one and which the user adds to and
+// takes from. Any color is made there (mixer.go) or taken from the drawing
+// (pick.go), and drawn with whether the palette has it or not.
 
 var (
 	//go:embed icons/palette.svg
@@ -25,30 +24,37 @@ var (
 	iconPipette = ui.MustParseSVG(pipetteSVG)
 )
 
-// ownColor is app.color while the color drawn with is none of the palette's
-// but app.own.
-const ownColor = -1
+// paletteMost is the most colors in the palette: five rows.
+const paletteMost = 40
 
-// savedMost is the most colors saved: four rows.
-const savedMost = 32
-
-var palette = [][3]uint8{
+// standard is the palette to start with. The first is the ink's black.
+var standard = [][3]uint8{
 	{33, 33, 38}, {112, 112, 118}, {176, 176, 180}, {255, 255, 255},
 	{214, 58, 48}, {238, 132, 44}, {242, 196, 48}, {96, 168, 72},
 	{38, 140, 150}, {48, 98, 206}, {124, 78, 188}, {228, 112, 160},
 	{132, 88, 56}, {238, 200, 168}, {150, 198, 238}, {34, 46, 96},
 }
 
-// colorOf returns the palette's color i, as a stroke's, for the brush b.
-func colorOf(i int, b Brush) [3]float32 {
-	if i <= 0 || i >= len(palette) {
+// strokeColor is the color c as a stroke's, of the brush b: the ink's black
+// is a little darker than it shows, and lighter for the pencil, as before
+// there were colors.
+func strokeColor(c [3]uint8, b Brush) [3]float32 {
+	if c == standard[0] {
 		if is, _, _ := b.pencil(); is {
 			return [3]float32{0.13, 0.13, 0.15}
 		}
 		return [3]float32{0.05, 0.05, 0.08}
 	}
-	c := palette[i]
 	return [3]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255}
+}
+
+// colorOf is strokeColor back.
+func colorOf(st *Stroke) [3]uint8 {
+	if st.Color == strokeColor(standard[0], st.Brush) {
+		return standard[0]
+	}
+	c := rgbOf(st.Color, 1)
+	return [3]uint8{c.R, c.G, c.B}
 }
 
 // rgbOf is a stroke's color c, at alpha.
@@ -57,28 +63,10 @@ func rgbOf(c [3]float32, alpha float32) s.Color {
 	return s.RGBA(b(c[0]), b(c[1]), b(c[2]), alpha)
 }
 
-// strokeColor is the color c as a stroke's.
-func strokeColor(c [3]uint8) [3]float32 {
-	return [3]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255}
-}
-
 func opaque(c [3]uint8) s.Color { return s.RGB(c[0], c[1], c[2]) }
 
 // colorFor is the color drawn with, as a stroke's of the brush b.
-func (a *app) colorFor(b Brush) [3]float32 {
-	if i := a.color.Peek(); i != ownColor {
-		return colorOf(i, b)
-	}
-	return strokeColor(a.own.Peek())
-}
-
-// colorShown is the color drawn with, as it shows; it follows it.
-func (a *app) colorShown() [3]uint8 {
-	if i := a.color.Get(); i != ownColor {
-		return palette[i]
-	}
-	return a.own.Get()
-}
+func (a *app) colorFor(b Brush) [3]float32 { return strokeColor(a.color.Peek(), b) }
 
 // swatch is a round button of the color c, named name.
 func swatch(c [3]uint8, name string) ui.Element {
@@ -94,120 +82,69 @@ func swatch(c [3]uint8, name string) ui.Element {
 	)
 }
 
-// paletteGrid shows the palette, the color drawn with checked. Picking one
-// with strokes selected colors them too.
-func (a *app) paletteGrid() {
-	ui.Column().Style(s.Gap(8)).Children(func() {
-		for row := 0; row < len(palette); row += 8 {
-			ui.Row().Style(s.Gap(8), s.Justify(s.SpaceBetween)).Children(func() {
-				for i := row; i < min(row+8, len(palette)); i++ {
-					swatch(palette[i], locales.ColorN(i+1)).Checked(func() bool { return a.color.Get() == i }).
-						OnClick(func() { a.pickColor(i) })
-				}
-			})
-		}
-	})
-}
-
-// colorPanel is the colors: the palette, what makes any other, and those
-// saved.
+// colorPanel is the palette, the color drawn with checked, and what makes
+// others and keeps them there. Picking one with strokes selected colors them
+// too.
 func (a *app) colorPanel() {
-	a.paletteGrid()
-	ui.Row().Style(s.Gap(8)).Children(func() {
-		look := s.Of(s.Grow(1), s.Basis(0), s.Height(36), s.Padding(0, 6), s.Gap(6), s.FontSize(13),
-			s.Checked(s.Background(s.RGB(228, 228, 226)), s.TextColor(ink)))
-		ui.Button("").Label(locales.MixColor()).Style(look).Checked(a.mixOpen).
-			OnClick(func() { a.mixOpen.Set(!a.mixOpen.Peek()) }).
-			Children(func() { ui.Icon(iconMix); ui.Text(locales.MixColor()) })
-		ui.Button("").Label(locales.PickColorKey()).Tooltip(locales.PickColorKey()).Style(look).
-			OnClick(a.startPicking).
-			Children(func() { ui.Icon(iconPipette); ui.Text(locales.PickColor()) })
-	})
-	ui.Show(a.mixOpen.Get, a.mixer)
-	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		ui.Text(locales.SavedColors()).Style(s.TextColor(inkSoft), s.FontSize(13), s.Grow(1))
-		small := s.Of(s.Width(36), s.Height(36), s.FontSize(18))
-		iconButton(iconPlus, locales.SaveColor()).Style(small).
-			Disabled(func() bool { return !a.canSaveColor() }).OnClick(a.saveColor)
-		iconButton(iconTrash, locales.UnsaveColor()).Style(small).
-			Disabled(func() bool { return a.savedAt() < 0 }).OnClick(a.unsaveColor)
-	})
 	ui.Dynamic(func() {
-		saved := a.saved.Get()
-		if len(saved) == 0 {
-			ui.Text(locales.NoSavedColors()).Style(s.TextColor(inkSoft), s.FontSize(12))
-			return
-		}
-		// As the palette's, whose rows are spread over the width.
+		colors := a.palette.Get()
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			for from := 0; from < len(saved); from += 8 {
-				ui.Row().Style(s.Gap(8), s.Justify(s.SpaceBetween)).Children(func() {
+			for from := 0; from < len(colors); from += 8 {
+				ui.Row().Style(s.Justify(s.SpaceBetween)).Children(func() {
 					for i := from; i < from+8; i++ {
-						if i >= len(saved) {
+						if i >= len(colors) {
 							ui.Box().Style(s.Width(24))
 							continue
 						}
-						c := saved[i]
-						swatch(c, locales.SavedColorN(i+1)).
-							Checked(func() bool { return a.color.Get() == ownColor && a.own.Get() == c }).
-							OnClick(func() { a.pickOwn(c) })
+						c := colors[i]
+						swatch(c, locales.ColorN(i+1)).Checked(func() bool { return a.color.Get() == c }).
+							OnClick(func() { a.pickColor(c) })
 					}
 				})
 			}
 		})
 	})
+	ui.Show(a.mixOpen.Get, a.mixer)
+	ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+		small := s.Of(s.Width(36), s.Height(32), s.FontSize(18))
+		iconButton(iconMix, locales.MixColor()).Style(small).Checked(a.mixOpen).
+			OnClick(func() { a.mixOpen.Set(!a.mixOpen.Peek()) })
+		iconButton(iconPipette, locales.PickColorKey()).Style(small).OnClick(a.startPicking)
+		ui.Box().Style(s.Grow(1), s.Padding(0, 4)).Children(func() { ui.Show(a.mixOpen.Get, a.codeField) })
+		iconButton(iconPlus, locales.AddColor()).Style(small).
+			Disabled(func() bool { return !a.canAddColor() }).OnClick(a.addColor)
+		iconButton(iconTrash, locales.RemoveColor()).Style(small).
+			Disabled(func() bool { return a.colorAt() < 0 }).OnClick(a.removeColor)
+	})
 }
 
-// savedAt is where the color drawn with is among those saved, or -1; it
-// follows both.
-func (a *app) savedAt() int {
-	saved, c := a.saved.Get(), a.own.Get()
-	if a.color.Get() != ownColor {
-		return -1
-	}
-	return slices.Index(saved, c)
-}
+// colorAt is where the color drawn with is in the palette, or -1; it follows
+// both.
+func (a *app) colorAt() int { return slices.Index(a.palette.Get(), a.color.Get()) }
 
-// canSaveColor reports whether the color drawn with is the user's own, not
-// saved yet, with room for it.
-func (a *app) canSaveColor() bool {
-	return a.savedAt() < 0 && a.color.Get() == ownColor && len(a.saved.Get()) < savedMost
-}
+func (a *app) canAddColor() bool { return a.colorAt() < 0 && len(a.palette.Get()) < paletteMost }
 
-// saveColor saves the color drawn with, after the others.
-func (a *app) saveColor() {
-	if a.canSaveColor() {
-		a.saved.Set(append(slices.Clone(a.saved.Peek()), a.own.Peek()))
+// addColor adds the color drawn with to the palette, after the others.
+func (a *app) addColor() {
+	if a.canAddColor() {
+		a.palette.Set(append(slices.Clone(a.palette.Peek()), a.color.Peek()))
 		a.keepSettings()
 	}
 }
 
-// unsaveColor takes the color drawn with out of those saved. It is drawn
-// with still, and so can be saved again.
-func (a *app) unsaveColor() {
-	if i := a.savedAt(); i >= 0 {
-		a.saved.Set(slices.Delete(slices.Clone(a.saved.Peek()), i, i+1))
+// removeColor takes the color drawn with out of the palette. It is drawn
+// with still, and so can be added again.
+func (a *app) removeColor() {
+	if i := a.colorAt(); i >= 0 {
+		a.palette.Set(slices.Delete(slices.Clone(a.palette.Peek()), i, i+1))
 		a.keepSettings()
 	}
 }
 
-// pickColor draws with the palette's color i, and colors the strokes
-// selected with it, undoably.
-func (a *app) pickColor(i int) {
-	a.color.Set(i)
+// pickColor draws with c, and colors the strokes selected with it, undoably.
+func (a *app) pickColor(c [3]uint8) {
+	a.color.Set(c)
 	a.colorPicked()
-}
-
-// pickOwn is pickColor with any color.
-func (a *app) pickOwn(c [3]uint8) {
-	a.showOwn(c)
-	a.colorPicked()
-}
-
-// showOwn draws with c, as it is being chosen: colorPicked once it is.
-func (a *app) showOwn(c [3]uint8) {
-	a.own.Set(c)
-	a.color.Set(ownColor)
 }
 
 // colorPicked keeps the color drawn with, and colors the selection.

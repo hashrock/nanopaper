@@ -54,14 +54,7 @@ func (a *app) pickEnd(canceled bool) {
 	if st == nil {
 		return
 	}
-	for i := range palette {
-		if st.Color == colorOf(i, st.Brush) {
-			a.pickColor(i)
-			return
-		}
-	}
-	c := rgbOf(st.Color, 1)
-	a.pickOwn([3]uint8{c.R, c.G, c.B})
+	a.pickColor(colorOf(st))
 }
 
 // strokeAt is the topmost stroke shown at pt, of any layer, or else near it.

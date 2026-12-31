@@ -152,13 +152,13 @@ func (a *app) controls(toolsRight bool) {
 					ui.Icon(iconPipette).Hidden(func() bool { return !a.pickOn.Get() })
 					ui.Box().Style(s.Width(14), s.Height(14), s.Radius(99),
 						s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.15)),
-						s.Dynamic(func() s.Attr { return s.Background(opaque(a.colorShown())) })).
+						s.Dynamic(func() s.Attr { return s.Background(opaque(a.color.Get())) })).
 						Hidden(a.pickOn)
 				})
 			a.sizeFlash(sizeSide, sizeOpen)
 		})
 		a.popover(size, sizeOpen, func(p ui.Element) {
-			p.Style(s.Padding(12), s.Gap(12), s.Width(273), s.Overflow(s.Scroll))
+			p.Style(s.Padding(12), s.Gap(10), s.Width(273), s.Overflow(s.Scroll))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.Size()).Style(s.TextColor(inkSoft), s.FontSize(13))
 				ui.Slider(a.size, 0.5, 24).Label(locales.Size()).Style(s.Grow(1))

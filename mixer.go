@@ -62,21 +62,21 @@ func parseCode(t string) (c [3]uint8, ok bool) {
 }
 
 const (
-	squareHeight = 120
-	hueHeight    = 28
+	squareHeight = 112
+	hueHeight    = 24
 	mixKnob      = 18
 )
 
 // mixer shows the color drawn with, and draws with what is made of it.
 func (a *app) mixer() {
 	// x is kept beside the color, which has no hue where it is gray.
-	x := ui.NewSignal(hsvOf(a.colorShownNow()))
+	x := ui.NewSignal(hsvOf(a.color.Peek()))
 	set := func(v hsv) {
 		v.H, v.S, v.V = max(0, min(v.H, 360)), max(0, min(v.S, 1)), max(0, min(v.V, 1))
 		x.Set(v)
-		a.showOwn(v.rgb())
+		a.color.Set(v.rgb())
 	}
-	ui.Watch(a.colorShown, func(c, _ [3]uint8) {
+	ui.Watch(a.color.Get, func(c, _ [3]uint8) {
 		if c != x.Peek().rgb() {
 			x.Set(hsvOf(c)) // chosen elsewhere
 		}
@@ -160,28 +160,26 @@ func (a *app) mixer() {
 			square.Repaint()
 			hue.Repaint()
 		})
-		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Text(locales.ColorCode()).Style(s.TextColor(inkSoft), s.FontSize(13))
-			code := ui.NewSignal(codeOf(a.colorShownNow()))
-			ui.Watch(a.colorShown, func(c, _ [3]uint8) {
-				if t, ok := parseCode(code.Peek()); !ok || t != c {
-					code.Set(codeOf(c)) // not as it was typed
-				}
-			})
-			ui.Watch(code.Get, func(t, _ string) {
-				if c, ok := parseCode(t); ok && c != a.colorShownNow() {
-					a.pickOwn(c)
-				}
-			})
-			ui.TextInput(code).Label(locales.ColorCode()).Style(s.Grow(1), s.Height(32), s.FontSize(13), tnum).
-				OnFocus(func(in bool) {
-					if !in {
-						code.Set(codeOf(a.colorShownNow()))
-					}
-				})
-		})
 	})
 }
 
-// colorShownNow is colorShown, once.
-func (a *app) colorShownNow() [3]uint8 { return ui.Untrack(a.colorShown) }
+// codeField is the code of the color drawn with, to read and to type.
+func (a *app) codeField() {
+	code := ui.NewSignal(codeOf(a.color.Peek()))
+	ui.Watch(a.color.Get, func(c, _ [3]uint8) {
+		if t, ok := parseCode(code.Peek()); !ok || t != c {
+			code.Set(codeOf(c)) // not as it was typed
+		}
+	})
+	ui.Watch(code.Get, func(t, _ string) {
+		if c, ok := parseCode(t); ok && c != a.color.Peek() {
+			a.pickColor(c)
+		}
+	})
+	ui.TextInput(code).Label(locales.ColorCode()).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.FontSize(13), tnum).
+		OnFocus(func(in bool) {
+			if !in {
+				code.Set(codeOf(a.color.Peek()))
+			}
+		})
+}

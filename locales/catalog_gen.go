@@ -1486,100 +1486,52 @@ func (msgs Messages) DeleteLayer() string {
 	return Catalog.Format(msgs.locale, "deleteLayer", nil)
 }
 
-// MixColor says "Mix"
+// MixColor says "Mix a color"
 // in the language the app shows.
 func MixColor() string {
 	return Catalog.Say("mixColor", nil)
 }
 
-// MixColor says "Mix"
+// MixColor says "Mix a color"
 // in the language of msgs.
 func (msgs Messages) MixColor() string {
 	return Catalog.Format(msgs.locale, "mixColor", nil)
 }
 
-// PickColor says "Eyedropper"
-// in the language the app shows.
-func PickColor() string {
-	return Catalog.Say("pickColor", nil)
-}
-
-// PickColor says "Eyedropper"
-// in the language of msgs.
-func (msgs Messages) PickColor() string {
-	return Catalog.Format(msgs.locale, "pickColor", nil)
-}
-
-// PickColorKey says "Take a color from the drawing (I)"
+// PickColorKey says "Eyedropper (I)"
 // in the language the app shows.
 func PickColorKey() string {
 	return Catalog.Say("pickColorKey", nil)
 }
 
-// PickColorKey says "Take a color from the drawing (I)"
+// PickColorKey says "Eyedropper (I)"
 // in the language of msgs.
 func (msgs Messages) PickColorKey() string {
 	return Catalog.Format(msgs.locale, "pickColorKey", nil)
 }
 
-// SavedColors says "Saved colors"
+// AddColor says "Add this color to the palette"
 // in the language the app shows.
-func SavedColors() string {
-	return Catalog.Say("savedColors", nil)
+func AddColor() string {
+	return Catalog.Say("addColor", nil)
 }
 
-// SavedColors says "Saved colors"
+// AddColor says "Add this color to the palette"
 // in the language of msgs.
-func (msgs Messages) SavedColors() string {
-	return Catalog.Format(msgs.locale, "savedColors", nil)
+func (msgs Messages) AddColor() string {
+	return Catalog.Format(msgs.locale, "addColor", nil)
 }
 
-// SavedColorN says "Saved color {n}"
+// RemoveColor says "Remove this color from the palette"
 // in the language the app shows.
-func SavedColorN(n int) string {
-	return Catalog.Say("savedColorN", map[string]any{"n": n})
+func RemoveColor() string {
+	return Catalog.Say("removeColor", nil)
 }
 
-// SavedColorN says "Saved color {n}"
+// RemoveColor says "Remove this color from the palette"
 // in the language of msgs.
-func (msgs Messages) SavedColorN(n int) string {
-	return Catalog.Format(msgs.locale, "savedColorN", map[string]any{"n": n})
-}
-
-// SaveColor says "Save this color"
-// in the language the app shows.
-func SaveColor() string {
-	return Catalog.Say("saveColor", nil)
-}
-
-// SaveColor says "Save this color"
-// in the language of msgs.
-func (msgs Messages) SaveColor() string {
-	return Catalog.Format(msgs.locale, "saveColor", nil)
-}
-
-// UnsaveColor says "Remove this color from the saved ones"
-// in the language the app shows.
-func UnsaveColor() string {
-	return Catalog.Say("unsaveColor", nil)
-}
-
-// UnsaveColor says "Remove this color from the saved ones"
-// in the language of msgs.
-func (msgs Messages) UnsaveColor() string {
-	return Catalog.Format(msgs.locale, "unsaveColor", nil)
-}
-
-// NoSavedColors says "Save a color you made with +"
-// in the language the app shows.
-func NoSavedColors() string {
-	return Catalog.Say("noSavedColors", nil)
-}
-
-// NoSavedColors says "Save a color you made with +"
-// in the language of msgs.
-func (msgs Messages) NoSavedColors() string {
-	return Catalog.Format(msgs.locale, "noSavedColors", nil)
+func (msgs Messages) RemoveColor() string {
+	return Catalog.Format(msgs.locale, "removeColor", nil)
 }
 
 // ColorShade says "Saturation and brightness"

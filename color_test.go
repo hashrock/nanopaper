@@ -76,20 +76,20 @@ func TestMixer(t *testing.T) {
 	tt.Drag(ui.Point{X: hue.X + 5, Y: hue.Y + 14}, ui.Point{X: hue.X + hue.W/3, Y: hue.Y + 14}) // green
 	tt.Drag(ui.Point{X: sq.X + 9, Y: sq.Y + 90}, ui.Point{X: sq.X + sq.W + 40, Y: sq.Y - 40})   // off its corner: full
 	tt.Frame()
-	if c := a.own.Peek(); a.color.Peek() != ownColor || c[1] != 255 || c[0] > 4 || c[2] > 4 {
-		t.Fatalf("made %v, color %d; want green", c, a.color.Peek())
+	if c := a.color.Peek(); c[1] != 255 || c[0] > 4 || c[2] > 4 {
+		t.Fatalf("made %v; want green", c)
 	}
 	if n := len(a.doc.undo) - undo; n != 2 {
 		t.Errorf("two drags are %d changes", n)
 	}
-	if c := a.doc.Strokes[a.sel.idx[0]].Color; c != strokeColor(a.own.Peek()) {
+	if c := a.doc.Strokes[a.sel.idx[0]].Color; c != strokeColor(a.color.Peek(), BrushFill) {
 		t.Errorf("the selection is %v", c)
 	}
 
 	// Gray keeps the hue.
 	tt.Drag(ui.Point{X: sq.X + 50, Y: sq.Y + 60}, ui.Point{X: sq.X - 20, Y: sq.Y + 60})
 	tt.Drag(ui.Point{X: sq.X + 50, Y: sq.Y + 60}, ui.Point{X: sq.X + sq.W + 20, Y: sq.Y - 20})
-	if c := a.own.Peek(); c[1] != 255 || c[0] > 4 {
+	if c := a.color.Peek(); c[1] != 255 || c[0] > 4 {
 		t.Errorf("through gray the green is %v", c)
 	}
 
@@ -98,59 +98,81 @@ func TestMixer(t *testing.T) {
 	tt.Type("e11d48")
 	tt.Frame()
 	want := [3]uint8{0xe1, 0x1d, 0x48}
-	if a.own.Peek() != want || Tool(a.tool.Peek()) != ToolSelect || a.pickOn.Peek() {
-		t.Fatalf("typed, the color is %v, the tool %d", a.own.Peek(), a.tool.Peek())
+	if a.color.Peek() != want || Tool(a.tool.Peek()) != ToolSelect || a.pickOn.Peek() {
+		t.Fatalf("typed, the color is %v, the tool %v", a.color.Peek(), a.tool.Peek())
 	}
 	b := newApp()
 	b.applySettings(loadSettings(a.dataDir))
-	if b.color.Peek() != ownColor || b.own.Peek() != want || b.colorFor(BrushInk) != strokeColor(want) {
-		t.Errorf("the next time it is %d %v", b.color.Peek(), b.own.Peek())
+	if b.color.Peek() != want || b.colorFor(BrushInk) != strokeColor(want, BrushInk) {
+		t.Errorf("the next time it is %v", b.color.Peek())
 	}
 }
 
-// TestSavedColors: a color made is saved once, chosen again from there, taken
-// out, and kept with the settings; the palette's are not saved.
-func TestSavedColors(t *testing.T) {
+// TestPalette: a color made is added to the palette once, chosen again from
+// there, and taken out, as a standard one is; it is kept with the settings,
+// emptied too.
+func TestPalette(t *testing.T) {
 	a, tt := colorApp(t)
 	openColors(a, tt)
-	tt.Click(locales.SaveColor())
-	if len(a.saved.Peek()) != 0 {
-		t.Fatal("the palette's black is saved")
+	tt.Click(locales.AddColor())
+	n := len(standard)
+	if len(a.palette.Peek()) != n {
+		t.Fatal("the black is added again")
 	}
 	c1, c2 := [3]uint8{10, 200, 30}, [3]uint8{200, 10, 90}
 	for _, c := range [][3]uint8{c1, c2} {
-		a.pickOwn(c)
+		a.pickColor(c)
 		tt.Frame()
-		click(t, tt, locales.SaveColor())
-		tt.Click(locales.SaveColor()) // there already
+		click(t, tt, locales.AddColor())
+		tt.Click(locales.AddColor()) // there already
 		tt.Frame()
 	}
-	if got := loadSettings(a.dataDir).Saved; len(got) != 2 || got[0] != c1 || got[1] != c2 {
-		t.Fatalf("saved %v", got)
+	if got := loadSettings(a.dataDir).Palette; len(got) != n+2 || got[n] != c1 || got[n+1] != c2 {
+		t.Fatalf("kept %v", got)
 	}
 	click(t, tt, locales.ColorN(5))
-	click(t, tt, locales.SavedColorN(1))
-	if a.color.Peek() != ownColor || a.own.Peek() != c1 {
-		t.Fatalf("chose %d %v", a.color.Peek(), a.own.Peek())
+	if a.color.Peek() != colRed {
+		t.Fatalf("chose %v", a.color.Peek())
 	}
-	click(t, tt, locales.UnsaveColor())
-	if got := loadSettings(a.dataDir).Saved; len(got) != 1 || got[0] != c2 || a.own.Peek() != c1 {
-		t.Fatalf("taken out: %v, drawing with %v", got, a.own.Peek())
+	click(t, tt, locales.RemoveColor())
+	click(t, tt, locales.ColorN(n)) // c1, one place on
+	if got := loadSettings(a.dataDir).Palette; len(got) != n+1 || got[4] != standard[5] || a.color.Peek() != c1 {
+		t.Fatalf("the red taken out: %v, drawing with %v", got, a.color.Peek())
 	}
-	for i := range savedMost + 3 {
-		a.pickOwn([3]uint8{uint8(i), 1, 2})
-		a.saveColor()
+	if standard[4] != colRed {
+		t.Fatal("the standard palette changed")
 	}
-	if n := len(a.saved.Peek()); n != savedMost {
-		t.Errorf("%d saved", n)
+	for i := range paletteMost {
+		a.pickColor([3]uint8{uint8(i), 1, 2})
+		a.addColor()
 	}
-	b := newApp()
-	b.applySettings(loadSettings(a.dataDir))
-	if len(b.saved.Peek()) != savedMost {
-		t.Errorf("%d the next time", len(b.saved.Peek()))
+	next := func() [][3]uint8 {
+		b := newApp()
+		b.applySettings(loadSettings(a.dataDir))
+		return b.palette.Peek()
+	}
+	if len(a.palette.Peek()) != paletteMost || len(next()) != paletteMost {
+		t.Errorf("full it has %d, and %d the next time", len(a.palette.Peek()), len(next()))
+	}
+	for len(a.palette.Peek()) > 0 {
+		a.pickColor(a.palette.Peek()[0])
+		a.removeColor()
+	}
+	tt.Frame()
+	if len(next()) != 0 {
+		t.Errorf("emptied, it has %d the next time", len(next()))
 	}
 	if n := tt.Untracked(); len(n) != 0 {
 		t.Errorf("read once: %v", n)
+	}
+}
+
+// TestColorBefore: settings of a version with only the standard colors.
+func TestColorBefore(t *testing.T) {
+	a := newApp()
+	a.applySettings(settings{Color: 9})
+	if a.color.Peek() != colBlue || len(a.palette.Peek()) != len(standard) {
+		t.Errorf("drawing with %v of %v", a.color.Peek(), len(a.palette.Peek()))
 	}
 }
 
@@ -161,8 +183,8 @@ func TestEyedropper(t *testing.T) {
 	mine := [3]uint8{12, 180, 160}
 	low := square(200, 200, 200, colRed, 0)
 	top := square(300, 200, 200, colBlue, 1)
-	top.Color, top.Fade = strokeColor(mine), 0.6
-	line := &Stroke{Brush: BrushPencilFaint, Size: 2, Flow: 1.1, Color: colorOf(0, BrushPencilFaint), Pts: []Point{{200, 600, 0.3}, {500, 600, 0.3}}}
+	top.Color, top.Fade = strokeColor(mine, BrushFill), 0.6
+	line := &Stroke{Brush: BrushPencilFaint, Size: 2, Flow: 1.1, Color: strokeColor(standard[0], BrushPencilFaint), Pts: []Point{{200, 600, 0.3}, {500, 600, 0.3}}}
 	a.addLayer()
 	a.doc.Add(low)
 	a.doc.Add(top)
@@ -185,25 +207,25 @@ func TestEyedropper(t *testing.T) {
 		}
 	}
 	pickAt(350, 300)
-	if a.color.Peek() != ownColor || a.own.Peek() != mine {
-		t.Errorf("over both it takes %d %v", a.color.Peek(), a.own.Peek())
+	if a.color.Peek() != mine {
+		t.Errorf("over both it takes %v", a.color.Peek())
 	}
 	pickAt(250, 300)
 	if a.color.Peek() != colRed {
-		t.Errorf("the red is %d", a.color.Peek())
+		t.Errorf("the red is %v", a.color.Peek())
 	}
 	pickAt(700, 700) // nothing
 	if a.color.Peek() != colRed {
-		t.Errorf("the paper is %d", a.color.Peek())
+		t.Errorf("the paper is %v", a.color.Peek())
 	}
 	pickAt(350, 607) // by the thin line
-	if a.color.Peek() != 0 {
-		t.Errorf("the line is %d", a.color.Peek())
+	if a.color.Peek() != standard[0] {
+		t.Errorf("the line is %v", a.color.Peek())
 	}
 	a.toggleLayer(1)
 	pickAt(350, 300)
 	if a.color.Peek() != colRed {
-		t.Errorf("with the layer over it hidden it takes %d", a.color.Peek())
+		t.Errorf("with the layer over it hidden it takes %v", a.color.Peek())
 	}
 
 	// Put away by Escape and by a tool.
@@ -241,36 +263,36 @@ func TestEyedropperTouch(t *testing.T) {
 	tt.Frame()
 	a.begin(ui.Point{X: 350, Y: 300}, 0.5)
 	a.end(ui.Point{}, true)
-	if !a.pickOn.Peek() || a.color.Peek() != 0 {
+	if !a.pickOn.Peek() || a.color.Peek() != standard[0] {
 		t.Fatal("canceled, it does not wait")
 	}
 	finger(350, 300)
 	if a.color.Peek() != colRed || a.view != v || a.pickOn.Peek() {
-		t.Fatalf("the finger takes %d, the view %v", a.color.Peek(), a.view)
+		t.Fatalf("the finger takes %v, the view %v", a.color.Peek(), a.view)
 	}
-	if !a.sel.any() || a.doc.Strokes[a.sel.idx[0]].Color != colorOf(colRed, BrushFill) {
+	if !a.sel.any() || a.doc.Strokes[a.sel.idx[0]].Color != strokeColor(colRed, BrushFill) {
 		t.Error("the selection does not take the color")
 	}
 	a.clearSelection()
 
 	a.startBoards()
-	a.color.Set(0)
+	a.color.Set(standard[0])
 	a.startPicking()
 	tt.Frame()
 	was := a.doc.Boards[0]
 	finger(350, 300)
 	if a.color.Peek() != colRed || a.doc.Boards[0] != was || !a.boardMode.Peek() {
-		t.Errorf("over a page edited: %d, the page %v", a.color.Peek(), a.doc.Boards[0])
+		t.Errorf("over a page edited: %v, the page %v", a.color.Peek(), a.doc.Boards[0])
 	}
 	a.stopBoards()
 
-	a.color.Set(0)
+	a.color.Set(standard[0])
 	a.startPicking()
 	tt.Frame()
 	n := len(a.doc.Strokes)
 	pen(a, tt, ui.Point{X: 340, Y: 300}, ui.Point{X: 350, Y: 310})
 	if a.color.Peek() != colRed || len(a.doc.Strokes) != n {
-		t.Errorf("the pencil takes %d, %d strokes", a.color.Peek(), len(a.doc.Strokes))
+		t.Errorf("the pencil takes %v, %d strokes", a.color.Peek(), len(a.doc.Strokes))
 	}
 }
 
@@ -282,7 +304,7 @@ func TestMixerTouch(t *testing.T) {
 		a := newApp()
 		a.tracker, a.touchscreen = iPadTracker{}, true
 		tt := ui.NewTester(a.layout, 700, 430)
-		a.pickOwn([3]uint8{60, 20, 20})
+		a.pickColor([3]uint8{60, 20, 20})
 		a.mixOpen.Set(true)
 		openColors(a, tt)
 		sq, ok := tt.Find(locales.ColorShade())
@@ -292,8 +314,8 @@ func TestMixerTouch(t *testing.T) {
 		x := sq.X + sq.W - 1
 		by.press(a, tt, ui.Point{X: x, Y: sq.Y + 90}, ui.Point{X: x, Y: sq.Y + 1})
 		tt.Frame()
-		if v := hsvOf(a.own.Peek()); v.V < 0.98 || v.S < 0.98 {
-			t.Errorf("%s: made %v", by.name, a.own.Peek())
+		if v := hsvOf(a.color.Peek()); v.V < 0.98 || v.S < 0.98 {
+			t.Errorf("%s: made %v", by.name, a.color.Peek())
 		}
 		if now, _ := tt.Find(locales.ColorShade()); now != sq || len(a.doc.Strokes) != 0 {
 			t.Errorf("%s: the square went from %v to %v, %d strokes", by.name, sq, now, len(a.doc.Strokes))

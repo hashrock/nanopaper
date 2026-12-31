@@ -292,7 +292,7 @@ func controlsOf(a *app, tt *ui.Tester) []ui.AccessInfo {
 // told is all the app shows and holds, to tell what a press did.
 func told(a *app, tt *ui.Tester) string {
 	var b strings.Builder
-	fmt.Fprintln(&b, canvasTold(a), "tool", a.tool.Peek(), "size", a.size.Peek(), "color", a.color.Peek(), a.own.Peek(), "picking", a.pickOn.Peek(), "layer", a.layer.Peek(), a.doc.layerList(),
+	fmt.Fprintln(&b, canvasTold(a), "tool", a.tool.Peek(), "size", a.size.Peek(), "color", a.color.Peek(), len(a.palette.Peek()), "picking", a.pickOn.Peek(), "layer", a.layer.Peek(), a.doc.layerList(),
 		"undo", len(a.doc.undo), len(a.doc.redo), "mode", a.boardMode.Peek(), "exporting", a.exporting.Peek() != "", "menu", tt.Menu())
 	for _, el := range tt.AccessAll() {
 		if el.Role != ui.RoleTooltip {

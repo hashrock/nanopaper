@@ -39,12 +39,12 @@ type settings struct {
 	PencilSeen bool `json:"pencilSeen,omitempty"`
 	// FingerEven draws a finger's lines even, not varied with its speed.
 	FingerEven bool `json:"fingerEven,omitempty"`
-	// Color is the palette's color drawn with (color.go).
-	Color int `json:"color,omitempty"`
-	// Own is the user's own color, drawn with while Color is ownColor, and
-	// Saved those saved.
-	Own   *[3]uint8  `json:"ownColor,omitempty"`
-	Saved [][3]uint8 `json:"savedColors,omitempty"`
+	// Ink is the color drawn with, and Palette those to choose from, nil for
+	// the standard (color.go). Color was the first, one of the standard ones,
+	// before there were others.
+	Ink     *[3]uint8  `json:"ink,omitempty"`
+	Palette [][3]uint8 `json:"palette"`
+	Color   int        `json:"color,omitempty"`
 	// Fade is what the opacity drawn with takes away (opacity.go).
 	Fade float32 `json:"fade,omitempty"`
 	// PenCurve shapes the pen's pressure (pencurve.go), none for the standard.
@@ -81,11 +81,7 @@ func (a *app) settingsNow() settings {
 	if c := a.penCurve.Peek(); c != curveStandard {
 		curve = &c
 	}
-	var own *[3]uint8
-	if a.color.Peek() == ownColor {
-		c := a.own.Peek()
-		own = &c
-	}
+	ink := a.color.Peek()
 	return settings{
 		ToolsRight: a.toolSide.Peek() == 1,
 		ExportSize: exportSizes[a.exportSize.Peek()],
@@ -100,9 +96,8 @@ func (a *app) settingsNow() settings {
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
 		FingerEven:   !a.fingerVary.Peek(),
-		Color:        a.color.Peek(),
-		Own:          own,
-		Saved:        a.saved.Peek(),
+		Ink:          &ink,
+		Palette:      a.palette.Peek(),
 		Fade:         fadeOf(a.opacity.Peek()),
 		PenCurve:     curve,
 	}
@@ -143,13 +138,15 @@ func (a *app) applySettings(st settings) {
 		curve = *st.PenCurve
 	}
 	a.penCurve.Set(curve)
-	if st.Color >= 0 && st.Color < len(palette) {
-		a.color.Set(st.Color)
+	switch {
+	case st.Ink != nil:
+		a.color.Set(*st.Ink)
+	case st.Color >= 0 && st.Color < len(standard):
+		a.color.Set(standard[st.Color])
 	}
-	if st.Color == ownColor && st.Own != nil {
-		a.showOwn(*st.Own)
+	if st.Palette != nil {
+		a.palette.Set(st.Palette[:min(len(st.Palette), paletteMost)])
 	}
-	a.saved.Set(st.Saved[:min(len(st.Saved), savedMost)])
 	if p := percentOf(st.Fade); p >= opacityLeast && p <= 100 {
 		a.opacity.Set(p)
 	}

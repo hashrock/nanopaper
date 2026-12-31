@@ -10,7 +10,7 @@ import (
 
 // loopStroke crosses itself, over the corner of four tiles.
 func loopStroke(b Brush, fade float32) *Stroke {
-	st := &Stroke{Brush: b, Size: 14, Flow: 8, Color: colorOf(colBlue, b), Fade: fade}
+	st := &Stroke{Brush: b, Size: 14, Flow: 8, Color: strokeColor(colBlue, b), Fade: fade}
 	if b != BrushInk {
 		st.Flow = 1.1
 	}
@@ -93,7 +93,7 @@ func TestLayerFaded(t *testing.T) {
 		}
 		return img
 	}
-	below := square(20, 20, 260, 7, 0)
+	below := square(20, 20, 260, standard[7], 0)
 	ink := loopStroke(BrushInk, 0)
 	ink = ink.transformed(1, -400, -400)
 	ink.Layer = 1

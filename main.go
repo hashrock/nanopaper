@@ -49,12 +49,10 @@ type app struct {
 
 	tool *ui.Signal[int]
 	size *ui.Signal[float64]
-	// color is the palette's color drawn with (color.go).
-	color *ui.Signal[int]
-	// own is the color drawn with while color is ownColor, saved those the
-	// user keeps, and mixOpen shows what makes one (mixer.go).
-	own     *ui.Signal[[3]uint8]
-	saved   *ui.Signal[[][3]uint8]
+	// color is the color drawn with, and palette those to choose from
+	// (color.go); mixOpen shows what makes one (mixer.go).
+	color   *ui.Signal[[3]uint8]
+	palette *ui.Signal[[][3]uint8]
 	mixOpen *ui.Signal[bool]
 	// pickOn: the next press on the canvas, pick, takes its color (pick.go).
 	pickOn *ui.Signal[bool]
@@ -235,9 +233,8 @@ func newApp() *app {
 		view:         View{Zoom: 1},
 		tool:         ui.NewSignal(int(ToolPencil)),
 		size:         ui.NewSignal(3.0),
-		color:        ui.NewSignal(0),
-		own:          ui.NewSignal(palette[0]),
-		saved:        ui.NewSignalFunc([][3]uint8(nil), slices.Equal),
+		color:        ui.NewSignal(standard[0]),
+		palette:      ui.NewSignalFunc(standard, slices.Equal),
 		mixOpen:      ui.NewSignal(false),
 		pickOn:       ui.NewSignal(false),
 		opacity:      ui.NewSignal(100.0),
