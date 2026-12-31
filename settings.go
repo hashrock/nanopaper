@@ -37,6 +37,8 @@ type settings struct {
 	// PencilSeen says a pencil was used, which sets it once.
 	PencilOnly bool `json:"pencilOnly,omitempty"`
 	PencilSeen bool `json:"pencilSeen,omitempty"`
+	// FingerEven draws a finger's lines even, not varied with its speed.
+	FingerEven bool `json:"fingerEven,omitempty"`
 	// Color is the palette's color drawn with (color.go).
 	Color int `json:"color,omitempty"`
 	// Fade is what the opacity drawn with takes away (opacity.go).
@@ -88,6 +90,7 @@ func (a *app) settingsNow() settings {
 		Current:      a.current,
 		PencilOnly:   a.pencilOnly.Peek() == 1,
 		PencilSeen:   a.pencilSeen,
+		FingerEven:   !a.fingerVary.Peek(),
 		Color:        a.color.Peek(),
 		Fade:         fadeOf(a.opacity.Peek()),
 		PenCurve:     curve,
@@ -123,6 +126,7 @@ func (a *app) applySettings(st settings) {
 	}
 	a.pencilOnly.Set(only)
 	a.pencilSeen = st.PencilSeen
+	a.fingerVary.Set(!st.FingerEven)
 	curve := curveStandard
 	if st.PenCurve != nil && st.PenCurve.valid() {
 		curve = *st.PenCurve
@@ -176,6 +180,10 @@ func (a *app) settingsDialog() {
 				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
 				ui.Segmented(a.pencilOnly, locales.FingersAndPen(), locales.PencilOnly()).Label(locales.DrawWith())
 			})
+			ui.Box().Style(settingRow).Children(func() {
+				ui.Text(locales.FingerVary()).Style(s.TextColor(ink))
+				ui.Switch(a.fingerVary, "").Label(locales.FingerVary())
+			})
 		}
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
 			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
@@ -195,6 +203,7 @@ func (a *app) settingsDialog() {
 		a.moveArt.Get()
 		a.pencilSmooth.Get()
 		a.pencilOnly.Get()
+		a.fingerVary.Get()
 		if a.dataDir != "" {
 			saveSettings(a.dataDir, a.settingsNow())
 		}

@@ -81,6 +81,7 @@
   "clearPad": "消す",
   "curvePoint": "点 {n}: 筆圧 {x}% → {y}%",
   "drawWith": "描く道具",
+  "fingerVary": "指の線に強弱をつける",
   "fingersAndPen": "指とペン",
   "pencilOnly": "Apple Pencil のみ",
   "toolPencil": "鉛筆 (P)",
