@@ -518,10 +518,16 @@ const opacityLeast = 5
 // its slider named name: moving runs as it changes, unless nil, and done
 // once it is let go, or changed by a key.
 func (a *app) opacitySlider(value *ui.Signal[float64], name string, least float64, moving, done func()) ui.Element {
+	return a.percentSlider(value, locales.Opacity(), name, 0, least, 100, moving, done)
+}
+
+// percentSlider is a row setting value, in percent from least to most, its
+// slider named name and label, at least labelW wide, beside it: moving and done as opacitySlider's.
+func (a *app) percentSlider(value *ui.Signal[float64], label, name string, labelW, least, most float64, moving, done func()) ui.Element {
 	return ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-		ui.Text(locales.Opacity()).Style(s.TextColor(inkSoft), s.FontSize(13))
+		ui.Text(label).Style(s.TextColor(inkSoft), s.FontSize(13), s.MinWidth(labelW))
 		held := false
-		ui.StepSlider(value, least, 100, 1).Label(name).Style(s.Grow(1)).
+		ui.StepSlider(value, least, most, 1).Label(name).Style(s.Grow(1)).
 			OnPress(func(down bool) {
 				held = down
 				if !down {

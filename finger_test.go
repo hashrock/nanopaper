@@ -99,8 +99,8 @@ func TestFingerTaper(t *testing.T) {
 	}
 }
 
-// TestFingerEven: off in the settings, which are saved, a finger's lines
-// are even as before; and a mouse's always are.
+// TestFingerEven: all at 0 in the settings, a finger's lines are even as
+// the mouse's are, after a finger's too; the settings are kept.
 func TestFingerEven(t *testing.T) {
 	even := func(st *Stroke) bool {
 		for _, p := range st.Pts {
@@ -110,11 +110,8 @@ func TestFingerEven(t *testing.T) {
 		}
 		return true
 	}
-	a := newApp()
-	a.touchscreen = true
+	a := fingerApp()
 	a.dataDir = t.TempDir()
-	tt := ui.NewTester(a.layout, 1200, 900)
-	tt.Frame()
 	if even(fingerStroke(a, 120, 0.4, 0, steadySpeed(900))) {
 		t.Error("even with no settings")
 	}
@@ -124,18 +121,202 @@ func TestFingerEven(t *testing.T) {
 	if !even(a.doc.Strokes[len(a.doc.Strokes)-1]) {
 		t.Error("the mouse's stroke after a finger's is not even")
 	}
-	a.settingsOpen.Set(true)
-	tt.Frame()
-	tt.Click(locales.FingerVary())
-	tt.Frame()
-	a.settingsOpen.Set(false)
-	tt.Frame()
+	a.setFeel(fingerFeel{})
 	if !even(fingerStroke(a, 120, 0.4, 0, steadySpeed(900))) {
-		t.Error("not even with it off")
+		t.Error("not even with all at 0")
+	}
+	want := fingerFeel{In: 0, Out: 150, Vary: 40, Steady: 200}
+	a.setFeel(want)
+	if err := saveSettings(a.dataDir, a.settingsNow()); err != nil {
+		t.Fatal(err)
 	}
 	b := newApp()
 	b.applySettings(loadSettings(a.dataDir))
-	if b.fingerVary.Peek() {
-		t.Error("off is not saved")
+	if b.feelNow() != want {
+		t.Errorf("kept as %v, not %v", b.feelNow(), want)
+	}
+	b.applySettings(settings{Finger: &fingerFeel{In: 1e9}})
+	if b.feelNow() != feelStandard {
+		t.Errorf("a setting out of range is taken: %v", b.feelNow())
+	}
+}
+
+// TestFingerFeel: each setting changes what it says, more the higher it is.
+func TestFingerFeel(t *testing.T) {
+	a := fingerApp()
+	draw := func(f fingerFeel, v float64) *Stroke {
+		a.setFeel(f)
+		return fingerStroke(a, 120, 600/v, 0, steadySpeed(v))
+	}
+	// How far from an end it comes to nine tenths of its middle.
+	taperOf := func(st *Stroke, from, step float32) float32 {
+		mid := pressAt(st, 400)
+		for d := float32(0); d < 300; d += 2 {
+			if pressAt(st, from+step*d) >= 0.9*mid {
+				return d
+			}
+		}
+		return 300
+	}
+	var in, out [3]float32
+	for i, p := range []float64{0, 100, 200} {
+		in[i] = taperOf(draw(fingerFeel{In: p}, 900), 100, 1)
+		out[i] = taperOf(draw(fingerFeel{Out: p}, 900), 700, -1)
+	}
+	t.Logf("tapers in %v, out %v DIP", in, out)
+	for _, l := range [][3]float32{in, out} {
+		if l[0] > 2 || l[1] < 20 || l[2] < l[1]*1.5 {
+			t.Errorf("tapers of %v DIP at 0, 100 and 200%%", l)
+		}
+	}
+	diff := func(p float64) float32 {
+		return pressAt(draw(fingerFeel{Vary: p}, 150), 400) - pressAt(draw(fingerFeel{Vary: p}, 1500), 400)
+	}
+	if d0, d1, d2 := diff(0), diff(100), diff(200); d0 != 0 || d1 < 0.2 || d2 < d1*1.5 {
+		t.Errorf("slow and fast are %.2f, %.2f, %.2f apart at 0, 100 and 200%%", d0, d1, d2)
+	}
+}
+
+// traced is what a finger going along at(t), DIPs, for secs leaves.
+func traced(f fingerFeel, secs float64, at func(t float64) (x, y float64)) *Stroke {
+	var ps []fingerAt
+	for i := 0; i <= int(secs*120); i++ {
+		t := float64(i) / 120
+		x, y := at(t)
+		ps = append(ps, fingerAt{Point: ui.Point{X: float32(x), Y: float32(y)}, t: 1 + t})
+	}
+	st := &Stroke{Size: 3}
+	f.trace(st, ps, 1+secs)
+	return st
+}
+
+// TestSettle: once drawn, a trembling line is much evener, while a small
+// loop keeps its size and a corner its point, and the ends stay.
+func TestSettle(t *testing.T) {
+	wobble := func(steady, v float64) float64 {
+		st := traced(fingerFeel{Steady: steady}, 400/v, func(t float64) (float64, float64) {
+			return v * t, 0.6 * math.Sin(2*math.Pi*9*t)
+		})
+		sum, n := 0.0, 0
+		for _, p := range st.Pts {
+			if p.X > 40 && p.X < 360 {
+				sum += float64(p.Y * p.Y)
+				n++
+			}
+		}
+		return math.Sqrt(sum / float64(n))
+	}
+	for _, v := range []float64{100, 200} {
+		w0, w1, w2 := wobble(0, v), wobble(100, v), wobble(200, v)
+		t.Logf("%v DIP/s: wobble %.2f, evened %.2f, at most %.2f", v, w0, w1, w2)
+		if w1 > w0*0.8 || w2 > w1*0.6 {
+			t.Errorf("%v DIP/s: wobble %.2f, evened %.2f, at most %.2f", v, w0, w1, w2)
+		}
+	}
+
+	loop := func(steady float64) float64 {
+		st := traced(fingerFeel{Steady: steady}, 1, func(t float64) (float64, float64) {
+			return 10 * math.Cos(4*math.Pi*t), 10 * math.Sin(4*math.Pi*t)
+		})
+		sum, n := 0.0, 0
+		for _, p := range st.Pts[len(st.Pts)/4 : 3*len(st.Pts)/4] {
+			sum += math.Hypot(float64(p.X), float64(p.Y))
+			n++
+		}
+		return sum / float64(n)
+	}
+	l0, l1, l2 := loop(0), loop(100), loop(200)
+	t.Logf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
+	if l1 < l0*0.98 || l2 < l0*0.9 {
+		t.Errorf("a loop of 10: %.2f, evened %.2f, at most %.2f", l0, l1, l2)
+	}
+
+	// A V, its point at (60, 80), slowing at it as a hand does.
+	tip := func(steady float64) float64 {
+		st := traced(fingerFeel{Steady: steady}, 0.6, func(t float64) (float64, float64) {
+			u := t / 0.3
+			if u <= 1 {
+				u = math.Sin(u * math.Pi / 2)
+			} else {
+				u = 2 - math.Sin((2-u)*math.Pi/2)
+			}
+			return 60 * u, 80 - 80*math.Abs(u-1)
+		})
+		y := 0.0
+		for _, p := range st.Pts {
+			y = max(y, float64(p.Y))
+		}
+		return y
+	}
+	if y0, y2 := tip(0), tip(200); y2 < y0-1 {
+		t.Errorf("a corner at %.1f goes back to %.1f", y0, y2)
+	}
+
+	st := traced(feelStandard, 0.5, func(t float64) (float64, float64) { return 400 * t, 30 * math.Sin(6*t) })
+	if p, q := st.Pts[0], st.Pts[len(st.Pts)-1]; p.X != 0 || p.Y != 0 || math.Abs(float64(q.X-200)) > 0.4 {
+		t.Errorf("the ends moved: %v, %v", p, q)
+	}
+}
+
+// TestFingerPad: the settings' tab has a pad which draws as the canvas does
+// and nothing on the canvas, shows anew what was tried as a setting changes,
+// and clears.
+func TestFingerPad(t *testing.T) {
+	a := newApp()
+	a.touchscreen = true
+	a.dataDir = t.TempDir()
+	tt := ui.NewTester(a.layout, 900, 700)
+	a.settingsOpen.Set(true)
+	tt.Frame()
+	if _, ok := tt.Find(locales.TryFinger()); ok {
+		t.Error("the pad shows under the other tab")
+	}
+	tt.Click(locales.Fingers())
+	tt.Frame()
+	r := a.fingerPad.el.Bounds()
+	if r.W < 100 {
+		t.Fatalf("the pad is %v", r)
+	}
+	from := ui.Point{X: r.X + 40, Y: r.Y + 60}
+	tt.FingerDown(from)
+	for i := 1; i <= 20; i++ {
+		tt.FingerMove(ui.Point{X: from.X + float32(i)*8, Y: from.Y + float32(i)*3})
+		tt.Frame()
+	}
+	tt.FingerUp(ui.Point{X: from.X + 160, Y: from.Y + 60})
+	tt.Frame()
+	if n := len(a.fingerPad.tried); n != 1 {
+		t.Fatalf("%d strokes on the pad", n)
+	}
+	if tr := a.fingerPad.tried[0]; len(tr.at) < 15 || tr.up == 0 {
+		t.Errorf("%d samples, lifted at %v", len(tr.at), tr.up)
+	}
+	if len(a.doc.Strokes) != 0 || a.cur != nil {
+		t.Error("the pad draws on the canvas")
+	}
+	before := tt.Image()
+	a.fingerPad.vary.Set(0)
+	a.repaintFingerPad()
+	tt.Frame()
+	after, changed := tt.Image(), 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if before.At(x, y) != after.At(x, y) {
+				changed++
+			}
+		}
+	}
+	if changed == 0 {
+		t.Error("what was tried stays as it was")
+	}
+	tt.Click(locales.BackToStandard())
+	tt.Frame()
+	if a.feelNow() != feelStandard {
+		t.Error("not back to the standard")
+	}
+	tt.Click(locales.ClearPad())
+	tt.Frame()
+	if len(a.fingerPad.tried) != 0 {
+		t.Error("the pad is not cleared")
 	}
 }
