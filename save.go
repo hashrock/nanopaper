@@ -456,22 +456,24 @@ func (sv *saver) flush() {
 
 // writeLog writes a log of strokes and boards, in place of the one at path.
 func writeLog(path string, strokes []*Stroke, boards []Board, layers []Layer) error {
-	return writeFileAtomic(path, func(w io.Writer) error {
-		bw := bufio.NewWriterSize(w, 1<<20)
-		bw.WriteString(logMagic)
-		var rec []byte
-		for _, s := range strokes {
-			rec = appendStrokeRecord(rec[:0], s)
-			bw.Write(rec)
-		}
-		if len(boards) > 0 {
-			bw.Write(appendBoardsRecord(nil, boards))
-		}
-		if len(layers) > 0 {
-			bw.Write(appendLayersRecord(nil, layers))
-		}
-		return bw.Flush()
-	})
+	return writeFileAtomic(path, func(w io.Writer) error { return encodeLog(w, strokes, boards, layers) })
+}
+
+func encodeLog(w io.Writer, strokes []*Stroke, boards []Board, layers []Layer) error {
+	bw := bufio.NewWriterSize(w, 1<<20)
+	bw.WriteString(logMagic)
+	var rec []byte
+	for _, s := range strokes {
+		rec = appendStrokeRecord(rec[:0], s)
+		bw.Write(rec)
+	}
+	if len(boards) > 0 {
+		bw.Write(appendBoardsRecord(nil, boards))
+	}
+	if len(layers) > 0 {
+		bw.Write(appendLayersRecord(nil, layers))
+	}
+	return bw.Flush()
 }
 
 // writeFileAtomic writes a file beside path and renames it over path, so

@@ -79,21 +79,25 @@ func (l library) migrate() error {
 	return nil
 }
 
-// create makes an empty drawing called name, returning its id.
-func (l library) create(name string) (string, error) {
-	now := time.Now()
-	base := now.Format("20060102-150405")
+// newID is an id no drawing has.
+func (l library) newID() string {
+	base := time.Now().Format("20060102-150405")
 	id := base
 	for i := 2; ; i++ {
 		if _, err := os.Stat(l.path(id)); os.IsNotExist(err) {
-			break
+			return id
 		}
 		id = fmt.Sprintf("%s-%d", base, i)
 	}
+}
+
+// create makes an empty drawing called name, returning its id.
+func (l library) create(name string) (string, error) {
+	id := l.newID()
 	if err := os.MkdirAll(l.path(id), 0o755); err != nil {
 		return "", err
 	}
-	return id, l.writeMeta(id, drawingMeta{Name: name, Created: now})
+	return id, l.writeMeta(id, drawingMeta{Name: name, Created: time.Now()})
 }
 
 func (l library) meta(id string) drawingMeta {

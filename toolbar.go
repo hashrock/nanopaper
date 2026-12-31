@@ -253,6 +253,10 @@ func (a *app) actions(narrow bool, pagesOpen *ui.Signal[bool]) {
 				Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPages)
 			m.Item(locales.ExportPagesZip()).
 				Disabled(len(a.doc.Boards) == 0).OnClick(a.exportPagesZip)
+			if a.current != "" {
+				m.Separator()
+				m.Item(locales.ExportFile()).OnClick(func() { a.exportFile(a.current) })
+			}
 		})
 	more := iconButton(iconMore, locales.More()).Menu(func(m *ui.Menu) {
 		if a.current != "" {

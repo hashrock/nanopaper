@@ -59,6 +59,27 @@
     }
   },
   "exportFailed": "Couldn’t Export",
+  "exportFile": "Export as Editable File…",
+  "import": "Import",
+  "importDrawings": "Choose nanopaper files",
+  "importHere": "Import",
+  "importFailed": "Couldn’t Import",
+  "importNotDrawing": "“{name}” is not a nanopaper drawing, or is damaged.",
+  "@importNotDrawing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importLater": "“{name}” was made with a newer version of nanopaper. Update the app to open it.",
+  "@importLater": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "exportFolder": "Folder to export the pages to",
   "exportHere": "Export Here",
   "nothingToExport": "There is nothing to export",

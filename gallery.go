@@ -19,6 +19,9 @@ var (
 	//go:embed icons/layout-grid.svg
 	gridSVG  []byte
 	iconGrid = ui.MustParseSVG(gridSVG)
+	//go:embed icons/import.svg
+	importSVG  []byte
+	iconImport = ui.MustParseSVG(importSVG)
 )
 
 // loadDrawing makes the drawing id the one shown, as saved, with nothing
@@ -249,8 +252,13 @@ func (a *app) gallery() {
 		panel.Label(locales.Drawings()).Style(s.Width(s.Percent(92)), s.MaxWidth(1200), s.Height(s.Percent(88)),
 			s.Padding(20), s.Gap(14), s.Radius(14))
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(locales.Drawings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
+			ui.Text(locales.Drawings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink), s.Shrink(0))
 			ui.Spacer()
+			// Its words do not fit an iPhone, beside the others.
+			size := ui.Current().Size()
+			ui.Show(func() bool { return size.Get().Width < narrowWidth },
+				func() { iconButton(iconImport, locales.Import()).Disabled(a.importing.Get).OnClick(a.importFiles) },
+				func() { ui.Button(locales.Import()).Disabled(a.importing.Get).OnClick(a.importFiles) })
 			ui.PrimaryButton(locales.NewDrawing()).OnClick(a.newDrawing)
 			iconButton(iconX, locales.CloseKey()).OnClick(func() { a.galleryOpen.Set(false) })
 		})
@@ -316,6 +324,7 @@ func (a *app) galleryCard(d drawingInfo) {
 					a.renameOpen.Set(true)
 				})
 				m.Item(locales.Duplicate()).OnClick(func() { a.duplicateDrawing(d.ID) })
+				m.Item(locales.ExportFile()).Disabled(a.exporting.Peek() != "").OnClick(func() { a.exportFile(d.ID) })
 				m.Separator()
 				m.Item(locales.DeleteMenu()).Danger().OnClick(func() {
 					a.deleting = d.ID

@@ -81,7 +81,9 @@ type app struct {
 	// exporting is what the export button says while it works, "" when
 	// idle.
 	exporting    *ui.Signal[string]
-	picturesHeld bool // no picture is drawn, of an export or a thumbnail (tests)
+	importing    *ui.Signal[bool] // choosing files to import (transfer.go)
+	toOpen       []string         // files the system opened with the app, before it was up
+	picturesHeld bool             // no picture is drawn, of an export or a thumbnail (tests)
 
 	sel selection
 
@@ -282,6 +284,7 @@ func newApp() *app {
 		hasSel:       ui.NewSignal(false),
 
 		exporting: ui.NewSignal(""),
+		importing: ui.NewSignal(false),
 
 		toolSide:     ui.NewSignal(0),
 		uiHidden:     ui.NewSignal(false),
@@ -396,6 +399,7 @@ func (a *app) layout() {
 		a.curveDialog()
 		a.boardBar()
 		a.uictx = ui.Current()
+		a.uictx.Post(func() { a.openFiles(nil) })
 		a.gallery()
 	})
 
@@ -1162,6 +1166,7 @@ func main() {
 	if staged != nil {
 		content = staged(a)
 	}
+	mygo.App.OnOpenFiles(a.openFiles)
 	mygo.App.WhenReady(func() {
 		if n := perfCount(); n > 0 {
 			a.doc, a.perf = sketchDoc(n), &perfRun{}

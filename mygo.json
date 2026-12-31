@@ -4,6 +4,9 @@
   "version": "1.2.0",
   "copyright": "© 2026 hashrock",
   "out": "build",
+  "fileAssociations": [
+    { "ext": ["nanopaper"], "name": "nanopaper", "mimeType": "application/x-nanopaper", "platforms": ["darwin", "ios"] }
+  ],
   "ios": {
     "minimumSystemVersion": "17.0",
     "team": "5WLLZHK49R",

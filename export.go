@@ -152,15 +152,23 @@ func (a *app) runSave(jobs []exportJob, save func(jobs []exportJob, progress fun
 		return
 	}
 	ctx := ui.Current()
+	a.exportWork(func() error {
+		return save(jobs, func(i int) {
+			ctx.Post(func() { a.exporting.Set(locales.ExportingProgress(i, len(jobs))) })
+		})
+	})
+}
+
+// exportWork runs work, an export, on a goroutine, the button saying so
+// meanwhile, and tells of its error.
+func (a *app) exportWork(work func() error) {
+	ctx := ui.Current()
 	a.exporting.Set(locales.Exporting())
 	if a.picturesHeld {
 		return
 	}
-	progress := func(i int) {
-		ctx.Post(func() { a.exporting.Set(locales.ExportingProgress(i, len(jobs))) })
-	}
 	go func() {
-		err := save(jobs, progress)
+		err := work()
 		ctx.Post(func() {
 			a.exporting.Set("")
 			if err != nil {
@@ -234,19 +242,15 @@ var exportZip = func(drawing string, jobs []exportJob, progress func(int)) error
 	if err := writeZip(jobs, tmp, progress); err != nil {
 		return err
 	}
-	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
-		// The sheet reads the file after Share returns: the system clears
-		// the folder.
-		return mygo.Share(mygo.ShareOptions{Files: []string{tmp}})
-	}
-	defer os.Remove(tmp)
-	_, err := mygo.Dialog.SaveCopy(tmp, name)
-	return err
+	return handOver(tmp, name)
 }
 
-// zipName is the file name of a zip of drawing's pages: the drawing's name
-// without what file systems refuse, and the time.
-func zipName(drawing string) string {
+// zipName is the file name of a zip of drawing's pages.
+func zipName(drawing string) string { return fileName(drawing, ".zip") }
+
+// fileName is the name of a file of drawing: the drawing's name without what
+// file systems refuse, the time and ext.
+func fileName(drawing, ext string) string {
 	const maxName = 180 // bytes, of the 255 a file's name has
 	name := strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f || strings.ContainsRune(`/\:*?"<>|`, r) {
@@ -265,7 +269,7 @@ func zipName(drawing string) string {
 	if name == "" {
 		name = "nanopaper"
 	}
-	return name + "-" + stamp() + ".zip"
+	return name + "-" + stamp() + ext
 }
 
 // writeZip draws jobs into the zip at path, in their order, each named as

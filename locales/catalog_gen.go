@@ -370,6 +370,90 @@ func (msgs Messages) ExportFailed() string {
 	return Catalog.Format(msgs.locale, "exportFailed", nil)
 }
 
+// ExportFile says "Export as Editable File…"
+// in the language the app shows.
+func ExportFile() string {
+	return Catalog.Say("exportFile", nil)
+}
+
+// ExportFile says "Export as Editable File…"
+// in the language of msgs.
+func (msgs Messages) ExportFile() string {
+	return Catalog.Format(msgs.locale, "exportFile", nil)
+}
+
+// Import says "Import"
+// in the language the app shows.
+func Import() string {
+	return Catalog.Say("import", nil)
+}
+
+// Import says "Import"
+// in the language of msgs.
+func (msgs Messages) Import() string {
+	return Catalog.Format(msgs.locale, "import", nil)
+}
+
+// ImportDrawings says "Choose nanopaper files"
+// in the language the app shows.
+func ImportDrawings() string {
+	return Catalog.Say("importDrawings", nil)
+}
+
+// ImportDrawings says "Choose nanopaper files"
+// in the language of msgs.
+func (msgs Messages) ImportDrawings() string {
+	return Catalog.Format(msgs.locale, "importDrawings", nil)
+}
+
+// ImportHere says "Import"
+// in the language the app shows.
+func ImportHere() string {
+	return Catalog.Say("importHere", nil)
+}
+
+// ImportHere says "Import"
+// in the language of msgs.
+func (msgs Messages) ImportHere() string {
+	return Catalog.Format(msgs.locale, "importHere", nil)
+}
+
+// ImportFailed says "Couldn’t Import"
+// in the language the app shows.
+func ImportFailed() string {
+	return Catalog.Say("importFailed", nil)
+}
+
+// ImportFailed says "Couldn’t Import"
+// in the language of msgs.
+func (msgs Messages) ImportFailed() string {
+	return Catalog.Format(msgs.locale, "importFailed", nil)
+}
+
+// ImportNotDrawing says "“{name}” is not a nanopaper drawing, or is damaged."
+// in the language the app shows.
+func ImportNotDrawing(name string) string {
+	return Catalog.Say("importNotDrawing", map[string]any{"name": name})
+}
+
+// ImportNotDrawing says "“{name}” is not a nanopaper drawing, or is damaged."
+// in the language of msgs.
+func (msgs Messages) ImportNotDrawing(name string) string {
+	return Catalog.Format(msgs.locale, "importNotDrawing", map[string]any{"name": name})
+}
+
+// ImportLater says "“{name}” was made with a newer version of nanopaper. Update the app to open it."
+// in the language the app shows.
+func ImportLater(name string) string {
+	return Catalog.Say("importLater", map[string]any{"name": name})
+}
+
+// ImportLater says "“{name}” was made with a newer version of nanopaper. Update the app to open it."
+// in the language of msgs.
+func (msgs Messages) ImportLater(name string) string {
+	return Catalog.Format(msgs.locale, "importLater", map[string]any{"name": name})
+}
+
 // ExportFolder says "Folder to export the pages to"
 // in the language the app shows.
 func ExportFolder() string {

@@ -79,18 +79,11 @@ func newContent(log []byte, meta drawingMeta) (*content, error) {
 	c := &content{meta: meta, log: log, untouched: len(boards) == 0 && len(layers) == 0}
 	h := sha256.New()
 	// In the order load has them, which a log written anew is in.
-	var kept []placed
-	for i, s := range strokes {
-		if !s.deleted {
-			kept = append(kept, placeOf(s, i))
-		}
-	}
-	inPlace(kept)
+	kept := keptStrokes(strokes)
 	c.untouched = c.untouched && len(kept) == 0
 	var rec []byte
-	for _, k := range kept {
-		k.st.place = 0
-		rec = appendStrokeRecord(rec[:0], k.st)
+	for _, st := range kept {
+		rec = appendStrokeRecord(rec[:0], st)
 		h.Write(rec)
 	}
 	if len(boards) > 0 {
@@ -103,6 +96,23 @@ func newContent(log []byte, meta drawingMeta) (*content, error) {
 	fmt.Fprintf(h, "%q %d", meta.Name, meta.Paper)
 	c.hash = hex.EncodeToString(h.Sum(nil))
 	return c, nil
+}
+
+// keptStrokes are the strokes of a log not erased, in the order they draw in.
+func keptStrokes(strokes []*Stroke) []*Stroke {
+	var kept []placed
+	for i, s := range strokes {
+		if !s.deleted {
+			kept = append(kept, placeOf(s, i))
+		}
+	}
+	inPlace(kept)
+	out := make([]*Stroke, len(kept))
+	for i, k := range kept {
+		k.st.place = 0
+		out[i] = k.st
+	}
+	return out
 }
 
 func (c *content) pack() ([]byte, error) {
@@ -133,6 +143,9 @@ func (c *content) pack() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// errLaterFormat: a file of a later version of the app.
+var errLaterFormat = errors.New("a drawing of a later format")
+
 func unpack(data []byte) (*content, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -162,6 +175,9 @@ func unpack(data []byte) (*content, error) {
 	var info packInfo
 	if err := json.Unmarshal(files[packInfoName], &info); err != nil {
 		return nil, err
+	}
+	if info.Format > packFormat {
+		return nil, errLaterFormat
 	}
 	if info.Format != packFormat {
 		return nil, fmt.Errorf("a drawing of format %d", info.Format)
