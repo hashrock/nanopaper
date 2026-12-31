@@ -74,6 +74,7 @@ func TestFingerSpeed(t *testing.T) {
 // finger lifts is not at its end; a tap is a dot as before.
 func TestFingerTaper(t *testing.T) {
 	a := fingerApp()
+	a.setFeel(fingerFeel{100, 100, 100, 100})
 	flick := fingerStroke(a, 120, 0.4, 0, steadySpeed(900))
 	mid := pressAt(flick, 280)
 	first, last := flick.Pts[0].Pressure, flick.Pts[len(flick.Pts)-1].Pressure
@@ -96,6 +97,24 @@ func TestFingerTaper(t *testing.T) {
 				t.Errorf("a tap has pressure %.2f", p.Pressure)
 			}
 		}
+	}
+}
+
+// TestFingerStandard: with nothing set the tapers are short, and the ends
+// still thin.
+func TestFingerStandard(t *testing.T) {
+	a := fingerApp()
+	a.applySettings(settings{})
+	if f := (fingerFeel{In: 10, Out: 20, Vary: 100, Steady: 100}); a.feelNow() != f {
+		t.Errorf("%v with nothing set, not %v", a.feelNow(), f)
+	}
+	st := fingerStroke(a, 120, 0.4, 0, steadySpeed(900))
+	mid := pressAt(st, 280)
+	if p, q := st.Pts[0].Pressure, st.Pts[len(st.Pts)-1].Pressure; p > mid/2 || q > mid/2 {
+		t.Errorf("the ends are %.2f and %.2f, the middle %.2f", p, q, mid)
+	}
+	if p, q := pressAt(st, 130), pressAt(st, 430); p < mid*0.8 || q < mid*0.8 {
+		t.Errorf("30 DIPs in from the ends it is %.2f and %.2f, the middle %.2f", p, q, mid)
 	}
 }
 
