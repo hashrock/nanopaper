@@ -310,25 +310,25 @@ func (msgs Messages) ExportAllPages(count int) string {
 	return Catalog.Format(msgs.locale, "exportAllPages", map[string]any{"count": count})
 }
 
-// ExportZip says "Export as One Zip"
+// ExportZip says "Export as Zip"
 // in the language the app shows.
 func ExportZip() string {
 	return Catalog.Say("exportZip", nil)
 }
 
-// ExportZip says "Export as One Zip"
+// ExportZip says "Export as Zip"
 // in the language of msgs.
 func (msgs Messages) ExportZip() string {
 	return Catalog.Format(msgs.locale, "exportZip", nil)
 }
 
-// ExportPagesZip says "Export Pages as One Zip"
+// ExportPagesZip says "Export Pages as Zip"
 // in the language the app shows.
 func ExportPagesZip() string {
 	return Catalog.Say("exportPagesZip", nil)
 }
 
-// ExportPagesZip says "Export Pages as One Zip"
+// ExportPagesZip says "Export Pages as Zip"
 // in the language of msgs.
 func (msgs Messages) ExportPagesZip() string {
 	return Catalog.Format(msgs.locale, "exportPagesZip", nil)
@@ -370,13 +370,13 @@ func (msgs Messages) ExportFailed() string {
 	return Catalog.Format(msgs.locale, "exportFailed", nil)
 }
 
-// ExportFile says "Export as Editable File…"
+// ExportFile says "Export File"
 // in the language the app shows.
 func ExportFile() string {
 	return Catalog.Say("exportFile", nil)
 }
 
-// ExportFile says "Export as Editable File…"
+// ExportFile says "Export File"
 // in the language of msgs.
 func (msgs Messages) ExportFile() string {
 	return Catalog.Format(msgs.locale, "exportFile", nil)

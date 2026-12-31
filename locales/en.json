@@ -44,8 +44,8 @@
       }
     }
   },
-  "exportZip": "Export as One Zip",
-  "exportPagesZip": "Export Pages as One Zip",
+  "exportZip": "Export as Zip",
+  "exportPagesZip": "Export Pages as Zip",
   "exporting": "Exporting…",
   "exportingProgress": "Exporting {done}/{total}",
   "@exportingProgress": {
@@ -59,7 +59,7 @@
     }
   },
   "exportFailed": "Couldn’t Export",
-  "exportFile": "Export as Editable File…",
+  "exportFile": "Export File",
   "import": "Import",
   "importDrawings": "Choose nanopaper files",
   "importHere": "Import",
