@@ -156,7 +156,9 @@ type app struct {
 	// drawing; else a finger draws too, as at first, until a pencil is
 	// seen (pencilSeen) and the app goes over to it. touchDrawing is a
 	// stroke (or an erase, a lasso) a finger started.
-	touchscreen  bool
+	touchscreen bool
+	// phone: an iPhone, whose controls leave out the pencil's (penControls).
+	phone        bool
 	pencilOnly   *ui.Signal[int] // 1: pencil only
 	pencilSeen   bool
 	touchDrawing bool
@@ -990,6 +992,7 @@ func (a *app) startPencil() {
 	}
 	a.tracker = t
 	a.touchscreen = true
+	a.phone = t.OnPhone()
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
 	a.fingerW = t.WatchFingers(a.fingers)

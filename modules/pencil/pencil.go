@@ -79,4 +79,6 @@ type Tracker interface {
 	// WatchPencilTaps calls f with what the user chose a double tap on the
 	// pencil, or a squeeze, does, each time one happens.
 	WatchPencilTaps(f func(action PencilAction)) io.Closer
+	// OnPhone reports whether the device is an iPhone.
+	OnPhone() bool
 }

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# App Store に出す iPad 版の .ipa を作る（アップロードはしない）。
+# App Store に出す iPhone・iPad 版の .ipa を作る（アップロードはしない）。
 #
 #   scripts/appstore.sh               ビルド → 検査 → クラウド署名で dist/appstore/nanopaper-<版>-<ビルド>.ipa
 #   scripts/appstore.sh --check-only  ビルドと検査だけ（Apple と通信しない）
@@ -63,13 +63,16 @@ check_app() {
     [ "$(p CFBundleShortVersionString)" = "$VERSION" ] && [ "$(p CFBundleVersion)" = "$BUILD" ] \
         && ok "版 $VERSION / ビルド $BUILD" || fail "版かビルド番号が違う: $(p CFBundleShortVersionString) ($(p CFBundleVersion))"
     [ "$(p ITSAppUsesNonExemptEncryption)" = false ] && ok "暗号化の申告（使っていない）" || fail "ITSAppUsesNonExemptEncryption が false でない"
-    [ "$(p UIDeviceFamily:0)" = 2 ] && ! p UIDeviceFamily:1 >/dev/null && ok "iPad だけ" || fail "UIDeviceFamily が [2] でない"
+    [ "$(p UIDeviceFamily:0)" = 1 ] && [ "$(p UIDeviceFamily:1)" = 2 ] && ok "iPhone と iPad" || fail "UIDeviceFamily が [1, 2] でない"
+    [ "$(p UISupportedInterfaceOrientations:0)" = UIInterfaceOrientationPortrait ] && ! p UISupportedInterfaceOrientations:1 >/dev/null \
+        && ok "iPhone は縦だけ" || fail "iPhone の向きが縦だけでない"
     p NSPhotoLibraryAddUsageDescription >/dev/null && ok "写真に保存する用途の説明" || fail "NSPhotoLibraryAddUsageDescription がない（共有シートの「画像を保存」で落ちる）"
     p UILaunchScreen >/dev/null && ok "起動画面" || fail "UILaunchScreen がない"
     [ "$(p UISupportedInterfaceOrientations~ipad:3)" != "" ] && ok "iPad の 4 方向（Split View に要る）" || fail "iPad の向きが 4 つない"
     [ -f "$app/PrivacyInfo.xcprivacy" ] && ok "Privacy manifest" || fail "PrivacyInfo.xcprivacy がない（ITMS-91053）"
     [ -f "$app/Assets.car" ] && p CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconName >/dev/null \
-        && ok "アイコン" || fail "アイコン（Assets.car と CFBundleIcons~ipad）がない"
+        && p CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName >/dev/null \
+        && ok "アイコン" || fail "アイコン（Assets.car と CFBundleIcons、CFBundleIcons~ipad）がない"
     local exe="$app/$(p CFBundleExecutable)"
     # 開発中だけのもの（MyGo のインスペクタ）と、Apple の非公開 API の名前。
     strings "$exe" > "$OUT/strings.txt"

@@ -73,7 +73,8 @@ func (a *app) fingerSettings() {
 		ui.Box().Style(s.Position(s.Relative)).Children(func() {
 			p.el = ui.Box().Style(s.Width(s.Fill), s.Height(190), s.Radius(10), s.Background(paperColor),
 				s.BorderWidth(1), s.BorderColor(s.RGBA(0, 0, 0, 0.1)), s.Cursor(s.CursorCrosshair)).
-				Label(locales.TryFinger()).Draw(a.paintFingerPad).OnPointer(a.fingerPadPointer)
+				Label(locales.TryFinger()).Draw(a.paintFingerPad).OnPointer(a.fingerPadPointer).
+				DragAxis() // a line drawn on it scrolls nothing
 			ui.Text(locales.TryFinger()).Hidden(func() bool { return p.hasInk.Get() }).
 				Style(s.Position(s.Absolute), s.Left(12), s.Top(8), s.FontSize(12), s.TextColor(inkSoft)).PassThrough(true)
 			iconButton(iconTrash, locales.ClearPad()).Style(s.Position(s.Absolute), s.Right(2), s.Bottom(2)).

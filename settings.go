@@ -167,14 +167,19 @@ var settingRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.
 // settingsDialog is the settings, in a dialog while settingsOpen.
 func (a *app) settingsDialog() {
 	a.dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Label(locales.Settings()).Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.Padding(20), s.Gap(16), s.Radius(14))
+		panel.Label(locales.Settings()).Style(s.Width(s.Percent(92)), s.MaxWidth(460), s.MaxHeight(s.Percent(94)), s.Padding(20), s.Gap(16), s.Radius(14))
 		ui.Text(locales.Settings()).Style(s.FontWeight(s.Bold), s.FontSize(15), s.TextColor(ink))
 		if a.touchscreen {
 			ui.Tabs(a.settingsTab, locales.General(), locales.Fingers())
-			ui.TabPanels(a.settingsTab, a.generalSettings, a.fingerSettings)
-		} else {
-			a.generalSettings()
 		}
+		// Scrolls where the window is lower than it, as an iPhone is.
+		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			if a.touchscreen {
+				ui.TabPanels(a.settingsTab, a.generalSettings, a.fingerSettings)
+			} else {
+				a.generalSettings()
+			}
+		})
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
 			ui.Button(locales.Close()).OnClick(func() { a.settingsOpen.Set(false) })
 		})
@@ -226,11 +231,13 @@ func (a *app) generalSettings() {
 			ui.Text(locales.Paper()).Style(s.TextColor(ink))
 			ui.Segmented(a.paper, paperNames()...).Label(locales.PaperLabel())
 		})
-		ui.Box().Style(settingRow).Children(func() {
-			ui.Text(locales.PenCurve()).Style(s.TextColor(ink))
-			ui.Button(locales.AdjustMenu()).Label(locales.AdjustPenCurve()).OnClick(a.openCurve)
-		})
-		if a.touchscreen {
+		if !a.phone || a.pencilSeen {
+			ui.Box().Style(settingRow).Children(func() {
+				ui.Text(locales.PenCurve()).Style(s.TextColor(ink))
+				ui.Button(locales.AdjustMenu()).Label(locales.AdjustPenCurve()).OnClick(a.openCurve)
+			})
+		}
+		if a.penControls() {
 			ui.Box().Style(settingRow).Children(func() {
 				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
 				ui.Segmented(a.pencilOnly, locales.FingersAndPen(), locales.PencilOnly()).Label(locales.DrawWith())
