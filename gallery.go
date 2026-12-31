@@ -84,6 +84,7 @@ func (a *app) leaveDrawing() {
 	a.saver.Close()
 	a.saver = nil
 	a.thumbnail(a.current)
+	a.syncSoon()
 }
 
 // thumbnail writes the thumbnail of the drawing shown, as the drawing id,
@@ -165,6 +166,7 @@ func (a *app) duplicateDrawing(id string) {
 	}
 	if _, err := a.lib.duplicate(id); err == nil {
 		a.listDrawings()
+		a.syncSoon()
 	}
 }
 
@@ -177,6 +179,7 @@ func (a *app) renameDrawing(id, name string) {
 		a.docName.Set(name)
 	}
 	a.listDrawings()
+	a.syncSoon()
 }
 
 // deleteDrawing moves the drawing id to the trash; the drawing shown, the
@@ -204,6 +207,7 @@ func (a *app) deleteDrawing(id string) {
 		}
 	}
 	a.listDrawings()
+	a.syncSoon()
 }
 
 // thumbBitmap is the thumbnail of d, read once a version.

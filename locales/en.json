@@ -238,5 +238,26 @@
     }
   },
   "colorHue": "Hue",
-  "colorCode": "Hex code"
+  "colorCode": "Hex code",
+  "iCloudSync": "Sync with iCloud",
+  "iCloudNote": "Off: drawings stay on this device only.",
+  "iCloudSyncing": "Syncing…",
+  "iCloudSynced": "Synced at {time}",
+  "@iCloudSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "iCloudUnavailable": "iCloud isn’t available. Check that you’re signed in and iCloud Drive is on.",
+  "iCloudFailed": "Some drawings couldn’t sync. Trying again soon.",
+  "conflictName": "{name} (other version)",
+  "@conflictName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

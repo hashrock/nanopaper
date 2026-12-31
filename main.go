@@ -12,6 +12,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"nanopaper/modules/cloud"
 	"nanopaper/modules/pencil"
 )
 
@@ -205,6 +206,15 @@ type app struct {
 	deleting    string
 	uictx       *ui.Context
 
+	// Syncing with iCloud (sync.go): whether the user has it on, what the
+	// settings say of it, and it running. newFolder is nil where there is
+	// none, as on a Mac.
+	syncOn    *ui.Signal[bool]
+	syncText  *ui.Signal[string]
+	syncing   *syncLoop
+	syncAlone sync.Mutex
+	newFolder func() (cloud.Folder, error)
+
 	perf *perfRun // HASHPAPER_PERF: measuring frames
 
 	// smooth filters the live stroke's samples; sampleT is the time of the
@@ -265,6 +275,8 @@ func newApp() *app {
 
 		toolSide:     ui.NewSignal(0),
 		settingsOpen: ui.NewSignal(false),
+		syncOn:       ui.NewSignal(false),
+		syncText:     ui.NewSignal(""),
 		penCurve:     ui.NewSignal(curveStandard),
 		curve:        newCurveEdit(),
 		exportSize:   ui.NewSignal(1),
@@ -872,6 +884,7 @@ func (a *app) afterChange() {
 	a.canRedo.Set(len(a.doc.redo) > 0)
 	a.canvas.Repaint()
 	a.save()
+	a.syncSoon()
 }
 
 // saveNow writes the drawing now, and its thumbnail.
@@ -882,6 +895,7 @@ func (a *app) saveNow() {
 	a.save()
 	a.saver.flush()
 	a.thumbnail(a.current)
+	a.syncNow()
 }
 
 func (a *app) save() {
@@ -990,6 +1004,7 @@ func (a *app) startPencil() {
 	}
 	a.tracker = t
 	a.touchscreen = true
+	a.newFolder = cloud.NewFolder
 	a.watching = t.Watch(a.pencilSamples)
 	a.tapping = t.WatchTaps(a.fingerTap)
 	a.fingerW = t.WatchFingers(a.fingers)
@@ -1116,6 +1131,7 @@ func main() {
 		// The system may stop the app soon after it leaves the screen: what is
 		// waiting is written then, not 300 ms later.
 		mygo.App.OnDidResignActive(a.saveNow)
+		mygo.App.OnDidBecomeActive(a.syncNow)
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.saveNow() })
 		if a.perf == nil {
 			a.startPencil()

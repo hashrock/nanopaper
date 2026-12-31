@@ -50,6 +50,8 @@ type settings struct {
 	Fade float32 `json:"fade,omitempty"`
 	// PenCurve shapes the pen's pressure (pencurve.go), none for the standard.
 	PenCurve *penCurve `json:"penCurve,omitempty"`
+	// Sync keeps the drawings in iCloud too (sync.go), off until turned on.
+	Sync bool `json:"sync,omitempty"`
 	// Current is the drawing open (library.go).
 	Current string `json:"current,omitempty"`
 }
@@ -105,6 +107,7 @@ func (a *app) settingsNow() settings {
 		Palette:      a.palette.Peek(),
 		Fade:         fadeOf(a.opacity.Peek()),
 		PenCurve:     curve,
+		Sync:         a.syncOn.Peek(),
 	}
 }
 
@@ -126,6 +129,7 @@ func (a *app) applySettings(st settings) {
 	}
 	a.pagePreview.Set(!st.NoPagePreview)
 	a.moveArt.Set(st.MoveArt)
+	a.syncOn.Set(st.Sync)
 	smooth := 0
 	if st.PencilSmooth {
 		smooth = 1
@@ -183,6 +187,14 @@ func (a *app) settingsDialog() {
 	// The paper is the drawing's own.
 	ui.Effect(func() { a.setPaper(Paper(a.paper.Get())) })
 
+	ui.Effect(func() {
+		if a.syncOn.Get() {
+			a.startSync()
+		} else {
+			a.stopSync()
+		}
+	})
+
 	// Saved as they change, once the app has a folder to keep them in.
 	ui.Effect(func() {
 		a.toolSide.Get()
@@ -193,6 +205,7 @@ func (a *app) settingsDialog() {
 		a.moveArt.Get()
 		a.pencilSmooth.Get()
 		a.pencilOnly.Get()
+		a.syncOn.Get()
 		if a.dataDir != "" {
 			saveSettings(a.dataDir, a.settingsNow())
 		}
@@ -234,6 +247,21 @@ func (a *app) generalSettings() {
 			ui.Box().Style(settingRow).Children(func() {
 				ui.Text(locales.DrawWith()).Style(s.TextColor(ink))
 				ui.Segmented(a.pencilOnly, locales.FingersAndPen(), locales.PencilOnly()).Label(locales.DrawWith())
+			})
+		}
+		if a.newFolder != nil {
+			ui.Column().Style(s.Gap(4)).Children(func() {
+				ui.Box().Style(settingRow).Children(func() {
+					ui.Text(locales.ICloudSync()).Style(s.TextColor(ink))
+					ui.Switch(a.syncOn, "").Label(locales.ICloudSync())
+				})
+				ui.Dynamic(func() {
+					note := locales.ICloudNote()
+					if a.syncOn.Get() {
+						note = a.syncText.Get()
+					}
+					ui.Text(note).Style(s.FontSize(11), s.TextColor(inkSoft))
+				})
 			})
 		}
 	})
